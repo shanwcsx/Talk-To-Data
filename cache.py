@@ -45,17 +45,24 @@ class MemoryCache(Cache):
 
         return self.cache[id][field]
 
-    def get_all(self, field_list) -> list:
-        return [
-            {
+    def get_all(self, field_list, data_source_id=None) -> list:
+        result = []
+        for id in self.cache:
+            # 如果指定了数据源ID，只返回匹配的记录
+            if data_source_id is not None:
+                cached_data_source_id = self.get(id=id, field='data_source_id')
+                if cached_data_source_id != data_source_id:
+                    continue
+            
+            item = {
                 "id": id,
                 **{
                     field: self.get(id=id, field=field)
                     for field in field_list
                 }
             }
-            for id in self.cache
-        ]
+            result.append(item)
+        return result
 
     def delete(self, id):
         if id in self.cache:

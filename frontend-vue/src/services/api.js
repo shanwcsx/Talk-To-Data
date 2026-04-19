@@ -17,9 +17,9 @@ export const api = {
   },
 
   // 自然语言转 SQL
-  async generateSql(question) {
+  async generateSql(question, dataSourceId) {
     const response = await apiClient.get('/generate_sql', {
-      params: { question }
+      params: { question, data_source_id: dataSourceId }
     })
     return response.data
   },
@@ -46,20 +46,22 @@ export const api = {
   },
 
   // 获取训练数据
-  async getTrainingData() {
-    const response = await apiClient.get('/get_training_data')
+  async getTrainingData(dataSourceId) {
+    const response = await apiClient.get('/get_training_data', {
+      params: { data_source_id: dataSourceId }
+    })
     return response.data
   },
 
   // 删除训练数据
-  async removeTrainingData(id) {
-    const response = await apiClient.post('/remove_training_data', { id })
+  async removeTrainingData(id, dataSourceId) {
+    const response = await apiClient.post('/remove_training_data', { id, data_source_id: dataSourceId })
     return response.data
   },
 
   // 添加训练数据
-  async train(data) {
-    const response = await apiClient.post('/train', data)
+  async train(data, dataSourceId) {
+    const response = await apiClient.post('/train', { ...data, data_source_id: dataSourceId })
     return response.data
   },
 
@@ -80,8 +82,10 @@ export const api = {
   },
 
   // 获取问题历史
-  async getQuestionHistory() {
-    const response = await apiClient.get('/get_question_history')
+  async getQuestionHistory(dataSourceId) {
+    const response = await apiClient.get('/question_history', {
+      params: { data_source_id: dataSourceId }
+    })
     return response.data
   },
 
@@ -123,6 +127,24 @@ export const api = {
 
   async refreshMetadata(dataSourceId) {
     const response = await apiClient.post(`/data_sources/${dataSourceId}/refresh_metadata`)
+    return response.data
+  },
+
+  // 从元数据更新知识库
+  async updateKnowledgeFromMetadata(dataSourceId) {
+    const response = await apiClient.post(`/data_sources/${dataSourceId}/update_knowledge`)
+    return response.data
+  },
+
+  // 获取当前数据源
+  async getCurrentDataSource() {
+    const response = await apiClient.get('/current_data_source')
+    return response.data
+  },
+
+  // 切换数据源
+  async setDataSource(id) {
+    const response = await apiClient.post(`/set_data_source/${id}`)
     return response.data
   }
 }

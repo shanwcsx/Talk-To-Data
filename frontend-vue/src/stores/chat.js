@@ -13,11 +13,63 @@ export const useChatStore = defineStore('chat', () => {
   const questionHistory = ref([])
   const error = ref(null)
 
+  // 数据源相关状态
+  const dataSources = ref([])
+  const currentDataSourceId = ref(null)
+  const currentDataSource = ref(null)
+
   // Getters
   const hasMessages = computed(() => messages.value.length > 0)
   const lastMessage = computed(() => messages.value[messages.value.length - 1])
 
   // Actions
+  async function loadDataSources() {
+    try {
+      const response = await api.getDataSources()
+      if (response.type === 'data_sources') {
+        dataSources.value = response.data
+        // 如果没有选择数据源，选择默认数据源
+        if (!currentDataSourceId.value && response.data.length > 0) {
+          const defaultSource = response.data.find(s => s.is_default) || response.data[0]
+          await switchDataSource(defaultSource.id)
+        }
+      }
+    } catch (err) {
+      console.error('加载数据源列表失败:', err)
+    }
+  }
+
+  async function getCurrentDataSource() {
+    try {
+      const response = await api.getCurrentDataSource()
+      if (response.type === 'current_data_source' && response.data_source_id) {
+        currentDataSourceId.value = response.data_source_id
+        currentDataSource.value = response.data_source
+      }
+    } catch (err) {
+      console.error('获取当前数据源失败:', err)
+    }
+  }
+
+  async function switchDataSource(id) {
+    try {
+      const response = await api.setDataSource(id)
+      if (response.type === 'success') {
+        currentDataSourceId.value = id
+        currentDataSource.value = response.data_source
+        // 切换数据源后清空聊天
+        clearChat()
+        // 重新加载示例问题
+        await loadSampleQuestions()
+        // 重新加载历史记录
+        await loadQuestionHistory()
+      }
+    } catch (err) {
+      console.error('切换数据源失败:', err)
+      error.value = err.message
+    }
+  }
+
   async function loadSampleQuestions() {
     try {
       const response = await api.generateQuestions()
@@ -44,9 +96,9 @@ export const useChatStore = defineStore('chat', () => {
     })
 
     try {
-      // 1. 生成 SQL
-      const sqlResponse = await api.generateSql(question)
-      
+      // 1. 生成 SQL（传递当前数据源ID）
+      const sqlResponse = await api.generateSql(question, currentDataSourceId.value)
+
       if (sqlResponse.type === 'error') {
         throw new Error(sqlResponse.error)
       }
@@ -63,7 +115,7 @@ export const useChatStore = defineStore('chat', () => {
 
       // 2. 执行 SQL 获取数据
       const dataResponse = await api.runSql(sqlResponse.id)
-      
+
       if (dataResponse.type === 'error') {
         throw new Error(dataResponse.error)
       }
@@ -126,7 +178,7 @@ export const useChatStore = defineStore('chat', () => {
 
   async function loadQuestionHistory() {
     try {
-      const response = await api.getQuestionHistory()
+      const response = await api.getQuestionHistory(currentDataSourceId.value)
       if (response.type === 'question_history') {
         questionHistory.value = response.questions || []
       }
@@ -139,24 +191,24 @@ export const useChatStore = defineStore('chat', () => {
     try {
       isLoading.value = true
       const response = await api.loadQuestion(id)
-      
+
       if (response.type === 'question_cache') {
         // 清空当前消息，加载历史消息
         messages.value = []
-        
+
         messages.value.push({
           type: 'user',
           content: response.question,
           timestamp: new Date()
         })
-        
+
         messages.value.push({
           type: 'sql',
           content: response.sql,
           id: id,
           timestamp: new Date()
         })
-        
+
         messages.value.push({
           type: 'data',
           content: JSON.parse(response.df),
@@ -199,8 +251,14 @@ export const useChatStore = defineStore('chat', () => {
   async function handleFeedback(messageId, isCorrect) {
     try {
       // 找到对应的用户问题和SQL消息
-      const userMessage = messages.value.find(msg => msg.type === 'user' && msg.timestamp < messages.value.find(m => m.id === messageId && m.type === 'sql').timestamp)
       const sqlMessage = messages.value.find(msg => msg.id === messageId && msg.type === 'sql')
+      if (!sqlMessage) return
+      
+      // 找到SQL消息之前的最后一条用户消息
+      const userMessage = messages.value
+        .filter(msg => msg.type === 'user' && msg.timestamp < sqlMessage.timestamp)
+        .pop()
+      
       const feedbackMessage = messages.value.find(msg => msg.id === messageId && msg.type === 'feedback')
 
       if (userMessage && sqlMessage && feedbackMessage) {
@@ -214,12 +272,9 @@ export const useChatStore = defineStore('chat', () => {
         let feedbackResult = ''
         if (isCorrect) {
           // 如果用户认为正确，将问题和SQL添加到training data
-          await api.train({ question, sql })
+          await api.train({ question, sql }, currentDataSourceId.value)
           feedbackResult = '感谢反馈！已将此问题和SQL添加到训练数据中。'
         } else {
-          // 如果用户认为不正确，从training data中删除
-          // 注意：这里需要调用适当的API来删除训练数据
-          // 由于API可能没有直接的删除方法，这里我们可以提示用户
           feedbackResult = '感谢反馈！我们会根据您的反馈改进系统。'
         }
 
@@ -252,10 +307,17 @@ export const useChatStore = defineStore('chat', () => {
     followupQuestions,
     questionHistory,
     error,
+    // 数据源相关状态
+    dataSources,
+    currentDataSourceId,
+    currentDataSource,
     // Getters
     hasMessages,
     lastMessage,
     // Actions
+    loadDataSources,
+    getCurrentDataSource,
+    switchDataSource,
     loadSampleQuestions,
     askQuestion,
     loadQuestionHistory,

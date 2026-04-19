@@ -49,11 +49,11 @@
       <!-- 对话页面 -->
       <div v-if="!isAdminPage" class="flex h-full overflow-hidden">
         <!-- Sidebar - 固定左侧，内部可滚动 -->
-        <aside class="w-80 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 flex flex-col hidden lg:flex overflow-hidden">
+        <aside class="w-80 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 flex flex-col hidden lg:flex">
           <!-- 可滚动区域 -->
-          <div class="flex-1 overflow-y-auto">
+          <div class="flex-1 overflow-y-auto p-4 space-y-4">
             <!-- 数据源选择器 -->
-            <div class="p-4 border-b border-gray-200 dark:border-gray-700">
+            <div class="mb-4">
               <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 uppercase tracking-wider">
                 选择数据源
               </h3>
@@ -69,7 +69,7 @@
             </div>
             
             <!-- Sample Questions -->
-            <div class="p-4 border-b border-gray-200 dark:border-gray-700">
+            <div class="mb-4 pb-4 border-b border-gray-200 dark:border-gray-700">
               <QuestionList
                 :questions="chatStore.sampleQuestions"
                 title="示例问题"
@@ -79,7 +79,7 @@
             </div>
 
             <!-- Follow-up Questions -->
-            <div class="p-4 border-b border-gray-200 dark:border-gray-700" v-if="chatStore.followupQuestions.length > 0">
+            <div class="mb-4 pb-4 border-b border-gray-200 dark:border-gray-700" v-if="chatStore.followupQuestions.length > 0">
               <QuestionList
                 :questions="chatStore.followupQuestions"
                 title="跟进问题"
@@ -89,7 +89,7 @@
             </div>
 
             <!-- Question History -->
-            <div class="p-4">
+            <div>
               <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 uppercase tracking-wider">
                 历史记录
               </h3>
@@ -550,7 +550,8 @@ const handleDataSourceChange = () => {
     selectedDataSource.value = source
     if (source) {
       console.log('已选择数据源:', source.name)
-      // 这里可以添加通知后端或其他处理逻辑
+      // 通知后端切换数据源
+      chatStore.switchDataSource(source.id)
     }
   } else {
     selectedDataSource.value = null

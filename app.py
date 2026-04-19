@@ -20,8 +20,8 @@ config_parser.read('talktodata.conf', encoding='utf-8')
 # 向量数据库配置
 vector_db_base_path = config_parser.get('VectorDB_dev', 'base_path') if sys.platform.startswith('win32') else config_parser.get('VectorDB', 'base_path')
 
-app = Flask(__name__, static_url_path='')
-# app = Flask(__name__, static_url_path='', static_folder='static-vue')
+# app = Flask(__name__, static_url_path='')
+app = Flask(__name__, static_url_path='', static_folder='static-vue')
 
 # SETUP
 cache = MemoryCache()
@@ -33,6 +33,133 @@ class MyVanna(ChromaDB_VectorStore, QianWenAI_Chat):
     def __init__(self, config=None):
         ChromaDB_VectorStore.__init__(self, config=config)
         QianWenAI_Chat.__init__(self, config=config)
+
+# 数据源管理器类 - 管理多个数据源的Vanna实例
+class DataSourceManager:
+    def __init__(self):
+        self.data_sources = {}  # {data_source_id: {'vn': vanna_instance, 'data_source': db_info}}
+        self.current_data_source_id = None
+        self._llm_config = None  # LLM配置（所有数据源共用）
+    
+    def _get_llm_config(self):
+        """获取LLM配置"""
+        if self._llm_config is None:
+            if sys.platform.startswith("linux"):
+                self._llm_config = {
+                    "api_key": config_parser.get('LLM_server', 'api_key'),
+                    "model": config_parser.get('LLM_server', 'model'),
+                    "options": config_parser.get('LLM_server', 'options'),
+                }
+            else:
+                self._llm_config = {
+                    "api_key": config_parser.get('LLM_server_dev', 'api_key'),
+                    "model": config_parser.get('LLM_server_dev', 'model'),
+                    "options": config_parser.get('LLM_server_dev', 'options'),
+                }
+        return self._llm_config
+    
+    def get_data_source_info(self, data_source_id):
+        """从数据库获取数据源信息"""
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT * FROM data_sources WHERE id = %s", (data_source_id,))
+        data_source = cursor.fetchone()
+        cursor.close()
+        conn.close()
+        return data_source
+    
+    def get_vanna_instance(self, data_source_id):
+        """获取指定数据源的Vanna实例，如果不存在则创建"""
+        if data_source_id is None:
+            conn = mysql.connector.connect(**mysql_config)
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM data_sources WHERE is_default = TRUE LIMIT 1")
+            default_source = cursor.fetchone()
+            cursor.close()
+            conn.close()
+            if default_source:
+                data_source_id = default_source['id']
+            else:
+                raise Exception("没有默认数据源，请先添加数据源")
+        
+        if data_source_id not in self.data_sources:
+            self._create_vanna_instance(data_source_id)
+        
+        return self.data_sources[data_source_id]['vn']
+    
+    def _create_vanna_instance(self, data_source_id):
+        """为指定数据源创建Vanna实例（ChromaDB会在首次使用时自动创建）"""
+        data_source = self.get_data_source_info(data_source_id)
+        
+        if not data_source:
+            raise Exception(f"Data source {data_source_id} not found")
+        
+        llm_config = self._get_llm_config()
+        vanna_config = {
+            "path": data_source['vector_db_path'],
+            "api_key": llm_config["api_key"],
+            "model": llm_config["model"],
+            "options": llm_config["options"],
+            "initial_prompt": "Please answer me in Chinese.",
+            "language": "Chinese"
+        }
+        
+        vn = MyVanna(config=vanna_config)
+        
+        if data_source['type'] == 'mysql':
+            vn.connect_to_mysql(
+                host=data_source['mysql_host'],
+                port=data_source['mysql_port'],
+                dbname=data_source['mysql_database'],
+                user=data_source['mysql_username'],
+                password=data_source['mysql_password']
+            )
+        elif data_source['type'] == 'sqlite':
+            vn.connect_to_sqlite(data_source['sqlite_path'])
+        
+        self.data_sources[data_source_id] = {
+            'vn': vn,
+            'data_source': data_source
+        }
+        print(f"Created Vanna instance for data source: {data_source['name']} (ID: {data_source_id})")
+    
+    def set_current(self, data_source_id):
+        """设置当前数据源"""
+        self.current_data_source_id = data_source_id
+        if data_source_id not in self.data_sources:
+            self._create_vanna_instance(data_source_id)
+        print(f"Switched to data source ID: {data_source_id}")
+    
+    def get_current_vanna(self):
+        """获取当前数据源的Vanna实例"""
+        if self.current_data_source_id is None:
+            conn = mysql.connector.connect(**mysql_config)
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM data_sources WHERE is_default = TRUE LIMIT 1")
+            default_source = cursor.fetchone()
+            cursor.close()
+            conn.close()
+            if default_source:
+                self.set_current(default_source['id'])
+            else:
+                raise Exception("没有默认数据源，请先添加数据源")
+        return self.get_vanna_instance(self.current_data_source_id)
+    
+    def get_current_data_source_id(self):
+        """获取当前数据源ID"""
+        if self.current_data_source_id is None:
+            conn = mysql.connector.connect(**mysql_config)
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM data_sources WHERE is_default = TRUE LIMIT 1")
+            default_source = cursor.fetchone()
+            cursor.close()
+            conn.close()
+            if default_source:
+                self.current_data_source_id = default_source['id']
+        return self.current_data_source_id
+
+# 全局数据源管理器
+ds_manager = DataSourceManager()
 
 if sys.platform.startswith("linux"):
     chromadb_path=r"/root/app_files/TalkToData/data/chroma_db"
@@ -53,8 +180,10 @@ if sys.platform.startswith("linux"):
         "language": "Chinese"
     }
 else:
-    chromadb_path=r'D:\shawn\Computer\git\Talk-To-Data\data\chroma_db' 
-    sqlite_path=r'D:\shawn\Computer\git\Talk-To-Data\data\Chinook.sqlite'
+    chromadb_path=r'C:\Tiigee\git_repositories\TalkToData\Talk-To-Data\data\chroma_db' 
+    sqlite_path=r'C:\Tiigee\git_repositories\TalkToData\Talk-To-Data\data\Chinook.sqlite'
+    # chromadb_path=r'D:\shawn\Computer\git\Talk-To-Data\data\chroma_db' 
+    # sqlite_path=r'D:\shawn\Computer\git\Talk-To-Data\data\Chinook.sqlite'
     # 数据源管理 - 使用ECS MySQL数据库
     mysql_config = {
         "host": config_parser.get('mysql_dev', 'host'),
@@ -103,35 +232,8 @@ def init_mysql_connection():
         )
         ''')
         
-        # 检查是否有默认数据源
-        cursor.execute("SELECT COUNT(*) FROM data_sources WHERE id = 1")
-        count = cursor.fetchone()[0]
-        
-        if count == 0:
-            # 插入默认SQLite数据源
-            default_source = {
-                "name": "默认SQLite数据库",
-                "type": "sqlite",
-                "connection_string": f"sqlite:///{sqlite_path}",
-                "sqlite_path": sqlite_path,
-                "vector_db_path": chromadb_path,
-                "description": "默认的Chinook示例数据库",
-                "status": "active"
-            }
-            
-            cursor.execute('''
-            INSERT INTO data_sources (name, type, connection_string, sqlite_path, vector_db_path, description, status)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-            ''', (
-                default_source['name'],
-                default_source['type'],
-                default_source['connection_string'],
-                default_source['sqlite_path'],
-                default_source['vector_db_path'],
-                default_source['description'],
-                default_source['status']
-            ))
-            conn.commit()
+        # 不再自动添加默认SQLite数据库
+        # 数据源需要用户手动添加
         
         cursor.close()
         conn.close()
@@ -390,6 +492,42 @@ def delete_data_source(id):
     except Exception as e:
         return jsonify({"type": "error", "error": str(e)})
 
+@app.route('/api/v0/current_data_source', methods=['GET'])
+def get_current_data_source():
+    """获取当前选中的数据源"""
+    try:
+        data_source_id = ds_manager.get_current_data_source_id()
+        if data_source_id:
+            data_source = ds_manager.get_data_source_info(data_source_id)
+            return jsonify({
+                "type": "current_data_source",
+                "data_source_id": data_source_id,
+                "data_source": data_source
+            })
+        else:
+            return jsonify({
+                "type": "current_data_source",
+                "data_source_id": None,
+                "data_source": None
+            })
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
+@app.route('/api/v0/set_data_source/<int:id>', methods=['POST'])
+def set_current_data_source(id):
+    """切换当前数据源"""
+    try:
+        ds_manager.set_current(id)
+        data_source = ds_manager.get_data_source_info(id)
+        return jsonify({
+            "type": "success",
+            "message": f"已切换到数据源: {data_source['name']}",
+            "data_source_id": id,
+            "data_source": data_source
+        })
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
 @app.route('/api/v0/data_sources/test', methods=['POST'])
 def test_data_source():
     data = request.json
@@ -501,6 +639,35 @@ def get_table_structure(table_id):
                 "indexes": indexes
             }
         })
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
+@app.route('/api/v0/data_sources/<int:data_source_id>/update_knowledge', methods=['POST'])
+def update_knowledge_from_metadata(data_source_id):
+    """从元数据更新知识库"""
+    try:
+        # 从 metadata_tables 表中获取该数据源的所有库表的 table_ddl
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor(dictionary=True)
+        
+        cursor.execute("SELECT table_name, table_ddl FROM metadata_tables WHERE data_source_id = %s", (data_source_id,))
+        tables = cursor.fetchall()
+        
+        cursor.close()
+        conn.close()
+        
+        if not tables:
+            return jsonify({"type": "error", "error": "No tables found for this data source"})
+        
+        # 获取该数据源的Vanna实例
+        vn = ds_manager.get_vanna_instance(data_source_id)
+        
+        # 将所有表的 DDL 写入知识库
+        for table in tables:
+            if table.get('table_ddl'):
+                vn.train(ddl=table['table_ddl'])
+        
+        return jsonify({"type": "success", "message": f"成功从 {len(tables)} 个表的元数据更新知识库"})
     except Exception as e:
         return jsonify({"type": "error", "error": str(e)})
 
@@ -702,6 +869,11 @@ def requires_cache(fields):
             
             # Add the id to the field_values
             field_values['id'] = id
+            
+            # Always get data_source_id from cache if available
+            data_source_id = cache.get(id=id, field='data_source_id')
+            if data_source_id is not None:
+                field_values['data_source_id'] = data_source_id
 
             return f(*args, **field_values, **kwargs)
         return decorated
@@ -718,27 +890,40 @@ def generate_questions():
 @app.route('/api/v0/generate_sql', methods=['GET'])
 def generate_sql():
     question = flask.request.args.get('question')
+    data_source_id = flask.request.args.get('data_source_id', type=int)
 
     if question is None:
         return jsonify({"type": "error", "error": "No question provided"})
 
+    try:
+        vn = ds_manager.get_vanna_instance(data_source_id)
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
     id = cache.generate_id(question=question)
     sql = vn.generate_sql(question=question)
 
+    import datetime
+    timestamp = datetime.datetime.now().isoformat()
+
     cache.set(id=id, field='question', value=question)
     cache.set(id=id, field='sql', value=sql)
+    cache.set(id=id, field='data_source_id', value=data_source_id)
+    cache.set(id=id, field='timestamp', value=timestamp)
 
     return jsonify(
         {
             "type": "sql", 
             "id": id,
             "text": sql,
+            "data_source_id": data_source_id,
         })
 
 @app.route('/api/v0/run_sql', methods=['GET'])
 @requires_cache(['sql'])
-def run_sql(id: str, sql: str):
+def run_sql(id: str, sql: str, data_source_id=None):
     try:
+        vn = ds_manager.get_vanna_instance(data_source_id)
         df = vn.run_sql(sql=sql)
 
         cache.set(id=id, field='df', value=df)
@@ -766,8 +951,9 @@ def download_csv(id: str, df):
 
 @app.route('/api/v0/generate_plotly_figure', methods=['GET'])
 @requires_cache(['df', 'question', 'sql'])
-def generate_plotly_figure(id: str, df, question, sql):
+def generate_plotly_figure(id: str, df, question, sql, data_source_id=None):
     try:
+        vn = ds_manager.get_vanna_instance(data_source_id)
         code = vn.generate_plotly_code(question=question, sql=sql, df_metadata=f"Running df.dtypes gives:\n {df.dtypes}")
         fig = vn.get_plotly_figure(plotly_code=code, df=df, dark_mode=False)
         fig_json = fig.to_json()
@@ -781,7 +967,6 @@ def generate_plotly_figure(id: str, df, question, sql):
                 "fig": fig_json,
             })
     except Exception as e:
-        # Print the stack trace
         import traceback
         traceback.print_exc()
 
@@ -789,27 +974,35 @@ def generate_plotly_figure(id: str, df, question, sql):
 
 @app.route('/api/v0/get_training_data', methods=['GET'])
 def get_training_data():
-    df = vn.get_training_data()
-
-    return jsonify(
-    {
-        "type": "df", 
-        "id": "training_data",
-        "df": df.head(25).to_json(orient='records'),
-    })
+    data_source_id = request.args.get('data_source_id', type=int)
+    try:
+        vn = ds_manager.get_vanna_instance(data_source_id)
+        df = vn.get_training_data()
+        return jsonify({
+            "type": "df", 
+            "id": "training_data",
+            "df": df.head(25).to_json(orient='records'),
+            "data_source_id": data_source_id,
+        })
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
 
 @app.route('/api/v0/remove_training_data', methods=['POST'])
 def remove_training_data():
-    # Get id from the JSON body
     id = flask.request.json.get('id')
+    data_source_id = flask.request.json.get('data_source_id')
 
     if id is None:
         return jsonify({"type": "error", "error": "No id provided"})
 
-    if vn.remove_training_data(id=id):
-        return jsonify({"success": True})
-    else:
-        return jsonify({"type": "error", "error": "Couldn't remove training data"})
+    try:
+        vn = ds_manager.get_vanna_instance(data_source_id)
+        if vn.remove_training_data(id=id):
+            return jsonify({"success": True})
+        else:
+            return jsonify({"type": "error", "error": "Couldn't remove training data"})
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
 
 @app.route('/api/v0/train', methods=['POST'])
 def add_training_data():
@@ -817,33 +1010,38 @@ def add_training_data():
     sql = flask.request.json.get('sql')
     ddl = flask.request.json.get('ddl')
     documentation = flask.request.json.get('documentation')
+    data_source_id = flask.request.json.get('data_source_id')
 
     try:
+        vn = ds_manager.get_vanna_instance(data_source_id)
         id = vn.train(question=question, sql=sql, ddl=ddl, documentation=documentation)
-
-        return jsonify({"id": id})
+        return jsonify({"id": id, "data_source_id": data_source_id})
     except Exception as e:
         print("TRAINING ERROR", e)
         return jsonify({"type": "error", "error": str(e)})
 
 @app.route('/api/v0/generate_followup_questions', methods=['GET'])
 @requires_cache(['df', 'question', 'sql'])
-def generate_followup_questions(id: str, df, question, sql):
-    followup_questions = vn.generate_followup_questions(question=question, sql=sql, df=df)
+def generate_followup_questions(id: str, df, question, sql, data_source_id=None):
+    try:
+        vn = ds_manager.get_vanna_instance(data_source_id)
+        followup_questions = vn.generate_followup_questions(question=question, sql=sql, df=df)
 
-    cache.set(id=id, field='followup_questions', value=followup_questions)
+        cache.set(id=id, field='followup_questions', value=followup_questions)
 
-    return jsonify(
-        {
-            "type": "question_list", 
-            "id": id,
-            "questions": followup_questions,
-            "header": "Here are some followup questions you can ask:"
-        })
+        return jsonify(
+            {
+                "type": "question_list", 
+                "id": id,
+                "questions": followup_questions,
+                "header": "Here are some followup questions you can ask:"
+            })
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
 
 @app.route('/api/v0/load_question', methods=['GET'])
 @requires_cache(['question', 'sql', 'df', 'fig_json', 'followup_questions'])
-def load_question(id: str, question, sql, df, fig_json, followup_questions):
+def load_question(id: str, question, sql, df, fig_json, followup_questions, data_source_id=None):
     try:
         return jsonify(
             {
@@ -859,9 +1057,13 @@ def load_question(id: str, question, sql, df, fig_json, followup_questions):
     except Exception as e:
         return jsonify({"type": "error", "error": str(e)})
 
-@app.route('/api/v0/get_question_history', methods=['GET'])
+@app.route('/api/v0/question_history', methods=['GET'])
 def get_question_history():
-    return jsonify({"type": "question_history", "questions": cache.get_all(field_list=['question']) })
+    data_source_id = flask.request.args.get('data_source_id', type=int)
+    questions = cache.get_all(field_list=['question', 'timestamp'], data_source_id=data_source_id)
+    # 按时间戳排序
+    questions.sort(key=lambda x: x.get('timestamp', ''), reverse=True)
+    return jsonify({"type": "question_history", "questions": questions})
 
 @app.route('/')
 def root():

@@ -3,15 +3,27 @@
     <!-- 顶部标题栏 -->
     <div class="flex items-center justify-between mb-4 flex-shrink-0">
       <h3 class="text-lg font-semibold text-gray-800 dark:text-gray-200">知识库管理</h3>
-      <button
-        @click="showAddModal = true"
-        class="px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white text-sm rounded-lg transition-colors flex items-center gap-2"
-      >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-        </svg>
-        添加知识
-      </button>
+      <div class="flex items-center gap-2">
+        <button
+          @click="updateKnowledgeFromMetadata"
+          :disabled="!selectedDataSource || isLoading"
+          class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg transition-colors flex items-center gap-2 disabled:bg-gray-300"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          从元数据更新知识
+        </button>
+        <button
+          @click="showAddModal = true"
+          class="px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white text-sm rounded-lg transition-colors flex items-center gap-2"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+          </svg>
+          添加知识
+        </button>
+      </div>
     </div>
 
     <!-- 主体内容区 - 左右分栏 -->
@@ -281,7 +293,6 @@ const canSubmit = computed(() => {
 })
 
 onMounted(() => {
-  loadTrainingData()
   loadDataSources()
 })
 
@@ -313,15 +324,15 @@ function handleDataSourceClick(source) {
 async function loadTrainingDataForDataSource(dataSourceId) {
   try {
     isLoading.value = true
-    // 这里可以调用 API 获取指定数据源的训练数据
-    // const response = await api.getTrainingDataByDataSource(dataSourceId)
-    // if (response.type === 'df') {
-    //   trainingData.value = JSON.parse(response.df)
-    // }
-    // 暂时使用全部训练数据
-    await loadTrainingData()
+    const response = await api.getTrainingData(dataSourceId)
+    if (response.type === 'df') {
+      trainingData.value = JSON.parse(response.df)
+    } else {
+      trainingData.value = []
+    }
   } catch (err) {
     console.error('加载训练数据失败:', err)
+    trainingData.value = []
   } finally {
     isLoading.value = false
   }
@@ -330,7 +341,8 @@ async function loadTrainingDataForDataSource(dataSourceId) {
 async function loadTrainingData() {
   try {
     isLoading.value = true
-    const response = await api.getTrainingData()
+    const dataSourceId = selectedDataSource.value?.id
+    const response = await api.getTrainingData(dataSourceId)
     if (response.type === 'df') {
       trainingData.value = JSON.parse(response.df)
     }
@@ -356,7 +368,8 @@ async function addTrainingData() {
       payload.documentation = documentation
     }
     
-    await api.train(payload)
+    const dataSourceId = selectedDataSource.value?.id
+    await api.train(payload, dataSourceId)
     
     // 重置表单
     newData.value = {
@@ -383,11 +396,40 @@ async function removeTrainingData(id) {
   
   try {
     isLoading.value = true
-    await api.removeTrainingData(id)
+    const dataSourceId = selectedDataSource.value?.id
+    await api.removeTrainingData(id, dataSourceId)
     await loadTrainingData()
   } catch (err) {
     console.error('删除训练数据失败:', err)
     alert('删除失败: ' + err.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function updateKnowledgeFromMetadata() {
+  if (!selectedDataSource.value) {
+    alert('请先选择一个数据源')
+    return
+  }
+  
+  if (!confirm('确定要从元数据更新知识库吗？这将把所有表的DDL添加到知识库中。')) {
+    return
+  }
+  
+  try {
+    isLoading.value = true
+    const response = await api.updateKnowledgeFromMetadata(selectedDataSource.value.id)
+    if (response.type === 'success') {
+      alert(response.message)
+      // 重新加载训练数据
+      await loadTrainingData()
+    } else {
+      alert('更新失败: ' + response.error)
+    }
+  } catch (err) {
+    console.error('从元数据更新知识库失败:', err)
+    alert('更新失败: ' + err.message)
   } finally {
     isLoading.value = false
   }
