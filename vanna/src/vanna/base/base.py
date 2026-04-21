@@ -51,7 +51,7 @@ flowchart
 import json
 import os
 import re
-import sqlite3
+import pysqlite3
 import traceback
 from abc import ABC, abstractmethod
 from typing import List, Tuple, Union
@@ -79,13 +79,20 @@ class VannaBase(ABC):
         self.config = config
         self.run_sql_is_set = False
         self.static_documentation = ""
+        # --- Add by Tiger 2026-04-21 ---
+        # 用于提示LLM返回符合语法的SQL语句
+        self.sql_grammar = " "
+        # --- Add End ---
         self.dialect = self.config.get("dialect", "SQL")
         self.language = self.config.get("language", None)     #用在prompt中，提示LLM用什么语言返回
         self.max_tokens = self.config.get("max_tokens", 14000)
 
     def log(self, message: str, title: str = "Info"):
-        print(f"{title}: {message}")
-
+        # --- Modified by Tiger 2026-04-21 ---
+        # print(f"{title}: {message}")
+        print(f"\n{title}: \n{message}\n")
+        # --- Add End ---
+        
     def _response_language(self) -> str:
         if self.language is None:
             return ""
@@ -600,14 +607,20 @@ class VannaBase(ABC):
         Returns:
             any: The prompt for the LLM to generate SQL.
         """
-
+        # --- Modified by Tiger 2026-04-21 ---
+        # 用于提示LLM返回符合语法的SQL语句
+        # dialect_prompt = f"You are a {self.dialect} expert. " + \
+        # "Please help to generate a SQL query to answer the question. Your response should ONLY be based on the given context and follow the response guidelines and format instructions. "
         dialect_prompt = f"You are a {self.dialect} expert. " + \
-        "Please help to generate a SQL query to answer the question. Your response should ONLY be based on the given context and follow the response guidelines and format instructions. "
+        "Please help to generate a SQL query to answer the question. "
+        dialect_prompt += self.sql_grammar + \
+        "Your response should ONLY be based on the given context and follow the response guidelines and format instructions. "
+        # --- Modified End ---
 
         if initial_prompt is None:
             initial_prompt = dialect_prompt
         else:
-            initial_prompt+= dialect_prompt
+            initial_prompt += dialect_prompt
        
         initial_prompt = self.add_ddl_to_prompt(
             initial_prompt, ddl_list, max_tokens=self.max_tokens
@@ -871,7 +884,7 @@ class VannaBase(ABC):
             url = path
 
         # Connect to the database
-        conn = sqlite3.connect(
+        conn = pysqlite3.connect(
             url,
             check_same_thread=check_same_thread,
             **kwargs
@@ -879,6 +892,11 @@ class VannaBase(ABC):
 
         def run_sql_sqlite(sql: str):
             return pd.read_sql_query(sql, conn)
+
+        # --- Add by Tiger 2026-04-21 ---
+        # 用于提示LLM返回符合语法的SQL语句
+        self.sql_grammar += " SQLite数据库不能用SQRT函数，可以用POWER函数取代SQRT函数. "
+        # --- Add End ---
 
         self.dialect = "SQLite"
         self.run_sql = run_sql_sqlite
@@ -1095,7 +1113,10 @@ class VannaBase(ABC):
                 except Exception as e:
                     conn.rollback()
                     raise e
-
+        # --- Add by Tiger 2026-04-21 ---
+        # set MySQL dialect
+        self.dialect = "MySQL"
+        # --- Add End ---
         self.run_sql_is_set = True
         self.run_sql = run_sql_mysql
 

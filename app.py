@@ -10,7 +10,7 @@ import flask
 import os
 from cache import MemoryCache
 import mysql.connector
-import sqlite3
+import pysqlite3
 import json
 
 # 读取配置文件
@@ -548,7 +548,7 @@ def test_data_source():
             import os
             if not os.path.exists(data['sqlite_path']):
                 raise Exception(f"SQLite database file does not exist: {data['sqlite_path']}")
-            conn = sqlite3.connect(data['sqlite_path'])
+            conn = pysqlite3.connect(data['sqlite_path'])
             conn.close()
         
         return jsonify({"type": "success", "message": "Connection successful"})
@@ -671,6 +671,133 @@ def update_knowledge_from_metadata(data_source_id):
     except Exception as e:
         return jsonify({"type": "error", "error": str(e)})
 
+@app.route('/api/v0/data_sources/<int:data_source_id>/sample_questions', methods=['GET'])
+def get_sample_questions(data_source_id):
+    """获取数据源的示例问题列表"""
+    try:
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor(dictionary=True)
+        
+        # 从 sample_questions 表中获取指定数据源的示例问题
+        cursor.execute("SELECT * FROM sample_questions WHERE data_source_id = %s ORDER BY created_at DESC", (data_source_id,))
+        questions = cursor.fetchall()
+        
+        cursor.close()
+        conn.close()
+        
+        return jsonify({"type": "sample_questions", "data": questions})
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
+@app.route('/api/v0/sample_questions', methods=['POST'])
+def add_sample_question():
+    """添加示例问题"""
+    try:
+        data = request.get_json()
+        data_source_id = data.get('data_source_id')
+        question = data.get('question')
+        question_sql = data.get('question_sql', '')
+        table_list = data.get('table_list')
+        is_active = data.get('is_active', True)
+        
+        if not data_source_id or not question:
+            return jsonify({"type": "error", "error": "缺少必要参数"})
+        
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor()
+        
+        # 插入示例问题
+        cursor.execute("""
+            INSERT INTO sample_questions (data_source_id, question, question_sql, table_list, is_active, created_at, updated_at)
+            VALUES (%s, %s, %s, %s, %s, NOW(), NOW())
+        """, (data_source_id, question, question_sql, table_list, is_active))
+        
+        conn.commit()
+        cursor.close()
+        conn.close()
+        
+        return jsonify({"type": "success", "message": "示例问题添加成功"})
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
+@app.route('/api/v0/generate_sample_questions', methods=['POST'])
+def generate_sample_questions():
+    """AI生成示例问题"""
+    try:
+        data = request.get_json()
+        data_source_id = data.get('data_source_id')
+        prompt = data.get('prompt', '')
+        count = data.get('count', 10)
+        
+        if not data_source_id:
+            return jsonify({"type": "error", "error": "缺少数据源ID"})
+        
+        # 限制问题数量
+        count = min(max(1, count), 50)
+        
+        # 获取数据源信息
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor(dictionary=True)
+        
+        # 获取数据源信息
+        cursor.execute("SELECT * FROM data_sources WHERE id = %s", (data_source_id,))
+        data_source = cursor.fetchone()
+        
+        if not data_source:
+            cursor.close()
+            conn.close()
+            return jsonify({"type": "error", "error": "数据源不存在"})
+        
+        # 获取数据源的表信息
+        cursor.execute("SELECT table_name FROM metadata_tables WHERE data_source_id = %s", (data_source_id,))
+        tables = cursor.fetchall()
+        table_names = [table['table_name'] for table in tables]
+        
+        cursor.close()
+        conn.close()
+        
+        # 构建提示词
+        base_prompt = f"请为以下数据库表生成{count}个有意义的数据分析问题：\n"
+        base_prompt += "表名列表：\n"
+        for table in table_names:
+            base_prompt += f"- {table}\n"
+        
+        if prompt:
+            base_prompt += f"\n额外要求：{prompt}\n"
+        
+        base_prompt += "\n请确保生成的问题：\n"
+        base_prompt += "1. 与这些表的业务场景相关\n"
+        base_prompt += "2. 覆盖不同类型的分析需求\n"
+        base_prompt += "3. 问题表述清晰明确\n"
+        base_prompt += "4. 每个问题占一行\n"
+        
+        # 获取Vanna实例
+        vn = ds_manager.get_vanna_instance(data_source_id)
+        
+        # 调用LLM生成问题
+        # 使用vn.submit_prompt()方法，这样不会尝试执行SQL
+        response = vn.submit_prompt([vn.user_message(base_prompt)])
+        
+        # 解析生成的问题
+        generated_questions = []
+        if response:
+            lines = response.strip().split('\n')
+            for line in lines:
+                line = line.strip()
+                if line:
+                    # 移除行首的数字编号（如 "1. "）
+                    import re
+                    line = re.sub(r'^\d+\.\s*', '', line)
+                    if line:
+                        generated_questions.append(line)
+        
+        # 限制返回数量
+        generated_questions = generated_questions[:count]
+        
+        return jsonify({"type": "success", "questions": generated_questions})
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
 @app.route('/api/v0/data_sources/<int:data_source_id>/refresh_metadata', methods=['POST'])
 def refresh_metadata(data_source_id):
     """更新数据源的元数据"""
@@ -763,11 +890,11 @@ def refresh_metadata(data_source_id):
             # 提交事务
             conn.commit()
         elif data_source['type'] == 'sqlite':
-            import sqlite3
+            # import sqlite3
             
             # 连接 SQLite 数据库
             sqlite_path = data_source['sqlite_path']
-            db_conn = sqlite3.connect(sqlite_path)
+            db_conn = pysqlite3.connect(sqlite_path)
             db_cursor = db_conn.cursor()
             
             # 获取所有表

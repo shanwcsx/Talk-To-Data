@@ -1,3 +1,38 @@
+import pysqlite3
+
+conn = pysqlite3.connect(r'C:\Tiigee\git_repositories\TalkToData\data\CSpider\database\train_station\train_station.sqlite')
+
+cursor = conn.cursor()
+
+sql = """
+SELECT
+    AVG(station_count) AS avg_stations_per_train,
+    SQRT(
+        AVG(station_count * station_count) -
+        AVG(station_count) *
+        AVG(station_count)
+    ) AS std_dev_stations_per_train
+FROM
+    (
+        SELECT
+            COUNT(Station_ID) AS station_count
+        FROM
+            train_station
+        GROUP BY Train_ID
+    )
+"""
+
+cursor.execute(sql)
+result = cursor.fetchone()
+print(f"平均每个火车的车站数: {result[0]}")
+print(f"每个火车的车站数标准差: {result[1]}")
+
+cursor.close()
+conn.close()
+
+exit()
+
+
 import os
 
 from vanna.anthropic.anthropic_chat import Anthropic_Chat
@@ -73,7 +108,7 @@ def test_vn_chroma():
 
     df = vn.run_sql(sql)
     assert len(df) == 10
-    
+
 if __name__ == "__main__":
     test_vn_chroma()
 

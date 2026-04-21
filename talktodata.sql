@@ -59,5 +59,18 @@ CREATE TABLE IF NOT EXISTS `metadata_columns` (
   PRIMARY KEY (`id`),
   KEY `table_id` (`table_id`),
   CONSTRAINT `metadata_columns_ibfk_1` FOREIGN KEY (`table_id`) REFERENCES `metadata_tables` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=119 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+) ENGINE=InnoDB AUTO_INCREMENT=119 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Create sample_questions table to store sample questions for each data source
+CREATE TABLE IF NOT EXISTS sample_questions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    data_source_id INT NOT NULL,
+    question TEXT NOT NULL,
+    question_sql TEXT DEFAULT NULL,
+    table_list JSON DEFAULT NULL,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    -- Foreign key to data_sources table
+    FOREIGN KEY (data_source_id) REFERENCES data_sources(id) ON DELETE CASCADE
+);

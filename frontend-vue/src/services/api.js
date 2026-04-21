@@ -136,6 +136,24 @@ export const api = {
     return response.data
   },
 
+  // 获取示例问题列表
+  async getSampleQuestions(dataSourceId) {
+    const response = await apiClient.get(`/data_sources/${dataSourceId}/sample_questions`)
+    return response.data
+  },
+
+  // 添加示例问题
+  async addSampleQuestion(questionData) {
+    const response = await apiClient.post('/sample_questions', questionData)
+    return response.data
+  },
+
+  // AI生成示例问题
+  async generateSampleQuestions(data) {
+    const response = await apiClient.post('/generate_sample_questions', data)
+    return response.data
+  },
+
   // 获取当前数据源
   async getCurrentDataSource() {
     const response = await apiClient.get('/current_data_source')

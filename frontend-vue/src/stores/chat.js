@@ -72,9 +72,9 @@ export const useChatStore = defineStore('chat', () => {
 
   async function loadSampleQuestions() {
     try {
-      const response = await api.generateQuestions()
-      if (response.type === 'question_list') {
-        sampleQuestions.value = response.questions || []
+      const response = await api.getSampleQuestions(currentDataSourceId.value)
+      if (response.type === 'sample_questions') {
+        sampleQuestions.value = response.data || []
       }
     } catch (err) {
       console.error('加载示例问题失败:', err)
@@ -253,12 +253,12 @@ export const useChatStore = defineStore('chat', () => {
       // 找到对应的用户问题和SQL消息
       const sqlMessage = messages.value.find(msg => msg.id === messageId && msg.type === 'sql')
       if (!sqlMessage) return
-      
+
       // 找到SQL消息之前的最后一条用户消息
       const userMessage = messages.value
         .filter(msg => msg.type === 'user' && msg.timestamp < sqlMessage.timestamp)
         .pop()
-      
+
       const feedbackMessage = messages.value.find(msg => msg.id === messageId && msg.type === 'feedback')
 
       if (userMessage && sqlMessage && feedbackMessage) {
