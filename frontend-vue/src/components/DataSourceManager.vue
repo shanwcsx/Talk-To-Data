@@ -18,15 +18,26 @@
     <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
       <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white">数据源列表</h3>
-        <button 
-          @click="showAddModal = true"
-          class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors flex items-center gap-2"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-          </svg>
-          添加数据源
-        </button>
+        <div class="flex gap-2">
+          <button 
+            @click="showBatchCreateModal = true"
+            class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors flex items-center gap-2"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path>
+            </svg>
+            批量创建
+          </button>
+          <button 
+            @click="showAddModal = true"
+            class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors flex items-center gap-2"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+            </svg>
+            添加数据源
+          </button>
+        </div>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full">
@@ -316,6 +327,231 @@
       </div>
     </div>
 
+    <!-- 批量创建数据源模态框 -->
+    <div v-if="showBatchCreateModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+        <!-- 模态框头部 -->
+        <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+            批量创建数据源
+          </h3>
+          <button
+            @click="closeBatchCreateModal"
+            class="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+        
+        <!-- 模态框内容 -->
+        <div class="flex-1 overflow-y-auto p-6">
+          <div class="space-y-4">
+            <!-- 数据源类型选择 -->
+            <div>
+              <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                数据源类型 *
+              </label>
+              <select 
+                v-model="batchFormData.type" 
+                class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:text-white"
+                required
+                @change="resetBatchForm"
+              >
+                <option value="mysql">MySQL</option>
+                <option value="sqlite">SQLite</option>
+              </select>
+            </div>
+
+            <!-- MySQL 特定字段 -->
+            <div v-if="batchFormData.type === 'mysql'" class="space-y-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  主机地址 *
+                </label>
+                <input 
+                  v-model="batchFormData.mysql_host" 
+                  type="text" 
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:text-white"
+                  required
+                >
+              </div>
+
+              <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  端口
+                </label>
+                <input 
+                  v-model="batchFormData.mysql_port" 
+                  type="number" 
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:text-white"
+                >
+              </div>
+
+              <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  用户名 *
+                </label>
+                <input 
+                  v-model="batchFormData.mysql_username" 
+                  type="text" 
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:text-white"
+                  required
+                >
+              </div>
+
+              <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  密码
+                </label>
+                <input 
+                  v-model="batchFormData.mysql_password" 
+                  type="password" 
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:text-white"
+                >
+              </div>
+
+              <!-- 数据库列表 -->
+              <div>
+                <div class="flex justify-between items-center mb-2">
+                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    可选数据库
+                  </label>
+                  <button 
+                    @click="loadMySQLDatabases"
+                    type="button"
+                    class="px-3 py-1 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors text-sm"
+                    :disabled="!batchFormData.mysql_host || !batchFormData.mysql_username"
+                  >
+                    加载数据库
+                  </button>
+                </div>
+                <div v-if="loadingDatabases" class="text-center py-4">
+                  <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600 mx-auto"></div>
+                  <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">加载中...</p>
+                </div>
+                <div v-else-if="mysqlDatabases.length > 0" class="border border-gray-200 dark:border-gray-700 rounded-lg max-h-60 overflow-y-auto">
+                  <div 
+                    v-for="db in mysqlDatabases" 
+                    :key="db"
+                    class="flex items-center p-3 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700"
+                  >
+                    <input 
+                      type="checkbox" 
+                      :id="`db-${db}`"
+                      :value="db"
+                      v-model="selectedMySQLDatabases"
+                      class="w-4 h-4 text-primary-600 bg-gray-100 border-gray-300 rounded focus:ring-primary-500 dark:focus:ring-primary-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                    >
+                    <label :for="`db-${db}`" class="ml-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                      {{ db }}
+                    </label>
+                  </div>
+                </div>
+                <div v-else class="text-center py-4 text-gray-500 dark:text-gray-400 text-sm">
+                  暂无数据库，请点击"加载数据库"按钮
+                </div>
+              </div>
+            </div>
+
+            <!-- SQLite 特定字段 -->
+            <div v-else-if="batchFormData.type === 'sqlite'" class="space-y-4">
+              <div>
+                <div class="flex justify-between items-center mb-2">
+                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    SQLite文件目录 *
+                  </label>
+                  <button 
+                    @click="loadSQLiteFiles"
+                    type="button"
+                    class="px-3 py-1 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors text-sm"
+                    :disabled="!batchFormData.sqlite_dir"
+                  >
+                    加载文件
+                  </button>
+                </div>
+                <input 
+                  v-model="batchFormData.sqlite_dir" 
+                  type="text" 
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:text-white"
+                  placeholder="例如: C:\\path\\to\\sqlite\\files"
+                  required
+                >
+              </div>
+
+              <!-- SQLite文件列表 -->
+              <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  可选SQLite文件
+                </label>
+                <div v-if="loadingSQLiteFiles" class="text-center py-4">
+                  <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600 mx-auto"></div>
+                  <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">加载中...</p>
+                </div>
+                <div v-else-if="sqliteFiles.length > 0" class="border border-gray-200 dark:border-gray-700 rounded-lg max-h-60 overflow-y-auto">
+                  <div 
+                    v-for="file in sqliteFiles" 
+                    :key="file.path"
+                    class="flex items-center p-3 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700"
+                  >
+                    <input 
+                      type="checkbox" 
+                      :id="`file-${file.path}`"
+                      :value="file.path"
+                      v-model="selectedSQLiteFiles"
+                      class="w-4 h-4 text-primary-600 bg-gray-100 border-gray-300 rounded focus:ring-primary-500 dark:focus:ring-primary-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                    >
+                    <label :for="`file-${file.path}`" class="ml-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                      {{ file.name }}
+                    </label>
+                  </div>
+                </div>
+                <div v-else class="text-center py-4 text-gray-500 dark:text-gray-400 text-sm">
+                  暂无SQLite文件，请点击"加载文件"按钮
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-4">
+              <!-- 批量创建进度信息 -->
+              <div v-if="batchCreating" class="mb-4 p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-sm font-medium text-gray-700 dark:text-gray-300">批量创建进度</span>
+                  <span class="text-sm text-gray-500 dark:text-gray-400">{{ batchCreateProgress.completed }}/{{ batchCreateProgress.total }}</span>
+                </div>
+                <div class="w-full bg-gray-200 dark:bg-gray-600 rounded-full h-2.5 mb-2">
+                  <div 
+                    class="bg-primary-600 h-2.5 rounded-full transition-all duration-300"
+                    :style="{ width: `${batchCreateProgress.total > 0 ? (batchCreateProgress.completed / batchCreateProgress.total) * 100 : 0}%` }"
+                  ></div>
+                </div>
+                <p class="text-sm text-gray-600 dark:text-gray-400" v-if="batchCreateProgress.current">
+                  当前创建: {{ batchCreateProgress.current }}
+                </p>
+              </div>
+              
+              <button 
+                @click="batchCreateDataSources"
+                type="button"
+                class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors"
+                :disabled="batchCreating || (batchFormData.type === 'mysql' && selectedMySQLDatabases.length === 0) || (batchFormData.type === 'sqlite' && selectedSQLiteFiles.length === 0)"
+              >
+                <span v-if="batchCreating" class="flex items-center gap-2">
+                  <svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  创建中...
+                </span>
+                <span v-else>批量创建数据源</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 通知消息 -->
     <div v-if="notification" class="fixed bottom-4 right-4 z-50 max-w-md" :class="notification.type === 'success' ? 'bg-green-500' : 'bg-red-500'">
       <div class="p-4 rounded-lg shadow-lg text-white max-h-48 overflow-y-auto">
@@ -342,9 +578,32 @@ const dataSources = ref([])
 const showAddModal = ref(false)
 const showEditModal = ref(false)
 const showDeleteModal = ref(false)
+const showBatchCreateModal = ref(false)
 const formData = ref({})
+const batchFormData = ref({
+  type: 'mysql',
+  mysql_port: 3306,
+  mysql_host: '',
+  mysql_username: '',
+  mysql_password: '',
+  sqlite_dir: ''
+})
 const deleteSource = ref(null)
 const notification = ref(null)
+
+// 批量创建相关数据
+const mysqlDatabases = ref([])
+const sqliteFiles = ref([])
+const selectedMySQLDatabases = ref([])
+const selectedSQLiteFiles = ref([])
+const loadingDatabases = ref(false)
+const loadingSQLiteFiles = ref(false)
+const batchCreating = ref(false)
+const batchCreateProgress = ref({
+  total: 0,
+  completed: 0,
+  current: ''
+})
 
 // 加载数据源列表
 const loadDataSources = async () => {
@@ -467,6 +726,149 @@ const showNotification = (type, message) => {
   setTimeout(() => {
     notification.value = null
   }, 3000)
+}
+
+// 批量创建相关方法
+const closeBatchCreateModal = () => {
+  showBatchCreateModal.value = false
+  resetBatchForm()
+}
+
+const resetBatchForm = () => {
+  batchFormData.value = {
+    type: batchFormData.value.type,
+    mysql_port: 3306,
+    mysql_host: '',
+    mysql_username: '',
+    mysql_password: '',
+    sqlite_dir: ''
+  }
+  mysqlDatabases.value = []
+  sqliteFiles.value = []
+  selectedMySQLDatabases.value = []
+  selectedSQLiteFiles.value = []
+  loadingDatabases.value = false
+  loadingSQLiteFiles.value = false
+  batchCreating.value = false
+  batchCreateProgress.value = {
+    total: 0,
+    completed: 0,
+    current: ''
+  }
+}
+
+const loadMySQLDatabases = async () => {
+  try {
+    loadingDatabases.value = true
+    const response = await api.getMySQLDatabases({
+      mysql_host: batchFormData.value.mysql_host,
+      mysql_port: batchFormData.value.mysql_port,
+      mysql_username: batchFormData.value.mysql_username,
+      mysql_password: batchFormData.value.mysql_password
+    })
+    if (response.type === 'success') {
+      mysqlDatabases.value = response.databases
+    } else {
+      showNotification('error', response.error || '加载数据库失败')
+    }
+  } catch (error) {
+    showNotification('error', '加载数据库失败')
+    console.error('Error loading MySQL databases:', error)
+  } finally {
+    loadingDatabases.value = false
+  }
+}
+
+const loadSQLiteFiles = async () => {
+  try {
+    loadingSQLiteFiles.value = true
+    const response = await api.getSQLiteFiles(batchFormData.value.sqlite_dir)
+    if (response.type === 'success') {
+      // 将文件路径转换为对象格式，包含path和name属性
+      sqliteFiles.value = response.files.map(filePath => ({
+        path: filePath,
+        name: filePath.split('\\').pop()
+      }))
+    } else {
+      showNotification('error', response.error || '加载SQLite文件失败')
+    }
+  } catch (error) {
+    showNotification('error', '加载SQLite文件失败')
+    console.error('Error loading SQLite files:', error)
+  } finally {
+    loadingSQLiteFiles.value = false
+  }
+}
+
+const batchCreateDataSources = async () => {
+  try {
+    let dataSourcesToCreate = []
+    
+    if (batchFormData.value.type === 'mysql') {
+      // 创建MySQL数据源
+      for (const db of selectedMySQLDatabases.value) {
+        dataSourcesToCreate.push({
+          name: `MySQL - ${db}`,
+          type: 'mysql',
+          mysql_host: batchFormData.value.mysql_host,
+          mysql_port: batchFormData.value.mysql_port,
+          mysql_database: db,
+          mysql_username: batchFormData.value.mysql_username,
+          mysql_password: batchFormData.value.mysql_password,
+          description: `MySQL数据库: ${db}`,
+          status: 'inactive',
+          is_default: false
+        })
+      }
+    } else if (batchFormData.value.type === 'sqlite') {
+      // 创建SQLite数据源
+      for (const filePath of selectedSQLiteFiles.value) {
+        const fileName = filePath.split('\\').pop()
+        const name = `SQLite - ${fileName.replace('.sqlite', '').replace('.db', '')}`
+        dataSourcesToCreate.push({
+          name: name,
+          type: 'sqlite',
+          sqlite_path: filePath,
+          description: `SQLite文件: ${fileName}`,
+          status: 'inactive',
+          is_default: false
+        })
+      }
+    }
+    
+    // 初始化批量创建状态
+    batchCreating.value = true
+    batchCreateProgress.value = {
+      total: dataSourcesToCreate.length,
+      completed: 0,
+      current: ''
+    }
+    
+    // 批量创建
+    let successCount = 0
+    for (const dataSource of dataSourcesToCreate) {
+      try {
+        batchCreateProgress.value.current = dataSource.name
+        const response = await api.addDataSource(dataSource)
+        if (response.type === 'success') {
+          successCount++
+        }
+      } catch (error) {
+        console.error(`创建数据源 ${dataSource.name} 失败:`, error)
+      } finally {
+        batchCreateProgress.value.completed++
+      }
+    }
+    
+    showNotification('success', `成功创建 ${successCount} 个数据源`)
+    closeBatchCreateModal()
+    loadDataSources()
+  } catch (error) {
+    showNotification('error', '批量创建数据源失败')
+    console.error('Error batch creating data sources:', error)
+  } finally {
+    batchCreating.value = false
+  }
 }
 
 // 初始化

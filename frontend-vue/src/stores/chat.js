@@ -72,6 +72,10 @@ export const useChatStore = defineStore('chat', () => {
 
   async function loadSampleQuestions() {
     try {
+      // 只有当 currentDataSourceId 不为 null 时才请求
+      if (!currentDataSourceId.value) {
+        return
+      }
       const response = await api.getSampleQuestions(currentDataSourceId.value)
       if (response.type === 'sample_questions') {
         sampleQuestions.value = response.data || []
@@ -178,6 +182,10 @@ export const useChatStore = defineStore('chat', () => {
 
   async function loadQuestionHistory() {
     try {
+      // 只有当 currentDataSourceId 不为 null 时才请求
+      if (!currentDataSourceId.value) {
+        return
+      }
       const response = await api.getQuestionHistory(currentDataSourceId.value)
       if (response.type === 'question_history') {
         questionHistory.value = response.questions || []

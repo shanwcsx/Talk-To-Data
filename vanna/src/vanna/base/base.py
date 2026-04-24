@@ -895,7 +895,7 @@ class VannaBase(ABC):
 
         # --- Add by Tiger 2026-04-21 ---
         # 用于提示LLM返回符合语法的SQL语句
-        self.sql_grammar += " SQLite数据库不能用SQRT函数，可以用POWER函数取代SQRT函数. "
+        # self.sql_grammar += " SQLite数据库不能用SQRT函数，可以用POWER函数取代SQRT函数. "
         # --- Add End ---
 
         self.dialect = "SQLite"

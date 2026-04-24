@@ -492,6 +492,37 @@ def delete_data_source(id):
     except Exception as e:
         return jsonify({"type": "error", "error": str(e)})
 
+@app.route('/api/v0/data_sources/<int:id>/model_diagram', methods=['PUT'])
+def save_model_diagram(id):
+    """保存数据源的模型图"""
+    data = request.json
+    
+    try:
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor(dictionary=True)
+        
+        # 检查数据源是否存在
+        cursor.execute("SELECT * FROM data_sources WHERE id = %s", (id,))
+        existing_source = cursor.fetchone()
+        
+        if not existing_source:
+            cursor.close()
+            conn.close()
+            return jsonify({"type": "error", "error": "Data source not found"})
+        
+        # 更新模型图
+        model_diagram = data.get('model_diagram', '')
+        cursor.execute("UPDATE data_sources SET model_diagram = %s, updated_at = NOW() WHERE id = %s", 
+                     (model_diagram, id))
+        conn.commit()
+        
+        cursor.close()
+        conn.close()
+        
+        return jsonify({"type": "success", "message": "模型图保存成功"})
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
 @app.route('/api/v0/current_data_source', methods=['GET'])
 def get_current_data_source():
     """获取当前选中的数据源"""
@@ -555,6 +586,55 @@ def test_data_source():
     except Exception as e:
         return jsonify({"type": "error", "error": str(e)})
 
+@app.route('/api/v0/mysql/databases', methods=['POST'])
+def get_mysql_databases():
+    """获取MySQL服务器中的所有数据库"""
+    data = request.json
+    
+    try:
+        # 连接MySQL服务器（不指定数据库）
+        conn = mysql.connector.connect(
+            host=data['mysql_host'],
+            port=data['mysql_port'],
+            user=data['mysql_username'],
+            password=data['mysql_password']
+        )
+        
+        cursor = conn.cursor()
+        # 查询所有数据库
+        cursor.execute("SHOW DATABASES")
+        databases = [row[0] for row in cursor.fetchall()]
+        
+        cursor.close()
+        conn.close()
+        
+        return jsonify({"type": "success", "databases": databases})
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
+@app.route('/api/v0/sqlite/files', methods=['POST'])
+def get_sqlite_files():
+    """获取指定目录及其所有子目录下的所有SQLite文件"""
+    data = request.json
+    directory = data.get('directory', '')
+    
+    try:
+        import os
+        
+        if not os.path.exists(directory):
+            return jsonify({"type": "error", "error": f"Directory does not exist: {directory}"})
+        
+        # 递归查找所有SQLite文件（.sqlite和.db扩展名）
+        sqlite_files = []
+        for root, dirs, files in os.walk(directory):
+            for file in files:
+                if file.endswith('.sqlite') or file.endswith('.db'):
+                    sqlite_files.append(os.path.join(root, file))
+        
+        return jsonify({"type": "success", "files": sqlite_files})
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
 @app.route('/api/v0/data_sources/<int:data_source_id>/tables', methods=['GET'])
 def get_data_source_tables(data_source_id):
     """获取数据源的库表列表"""
@@ -596,6 +676,9 @@ def get_table_structure(table_id):
                 data_type,
                 column_description,
                 is_primary_key,
+                is_foreign_key,
+                foreign_table,
+                foreign_column,
                 is_nullable,
                 created_at,
                 updated_at
@@ -615,10 +698,13 @@ def get_table_structure(table_id):
                 'name': col['column_name'],
                 'type': col['data_type'],
                 'description': col['column_description'] or '-',
-                'key': 'PRI' if col['is_primary_key'] else '',
+                'key': 'PRI' if col['is_primary_key'] else ('FK' if col.get('is_foreign_key') else ''),
                 'nullable': bool(col['is_nullable']),
                 'default': None,  # 如果需要可以添加默认值字段
-                'extra': ''
+                'extra': '',
+                'is_foreign_key': bool(col.get('is_foreign_key', False)),
+                'foreign_table': col.get('foreign_table'),
+                'foreign_column': col.get('foreign_column')
             })
         
         # 生成索引信息（从主键列生成）
@@ -668,6 +754,94 @@ def update_knowledge_from_metadata(data_source_id):
                 vn.train(ddl=table['table_ddl'])
         
         return jsonify({"type": "success", "message": f"成功从 {len(tables)} 个表的元数据更新知识库"})
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
+@app.route('/api/v0/data_sources/<int:data_source_id>/update_documentation', methods=['POST'])
+def update_documentation_from_metadata(data_source_id):
+    """从元数据生成表说明文档并更新知识库"""
+    try:
+        # 从 metadata_tables 和 metadata_columns 表中获取该数据源的所有库表和字段信息
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor(dictionary=True)
+        
+        # 获取所有表
+        cursor.execute("SELECT id, table_name, table_description FROM metadata_tables WHERE data_source_id = %s", (data_source_id,))
+        tables = cursor.fetchall()
+        
+        if not tables:
+            cursor.close()
+            conn.close()
+            return jsonify({"type": "error", "error": "No tables found for this data source"})
+        
+        # 先收集所有表的文档数据，关闭数据库连接
+        table_docs = []
+        for table in tables:
+            table_id = table['id']
+            table_name = table['table_name']
+            table_description = table.get('table_description', '')
+            
+            # 获取该表的所有字段信息
+            cursor.execute("""
+                SELECT column_name, data_type, column_description, is_primary_key, is_foreign_key, foreign_table, foreign_column, is_nullable
+                FROM metadata_columns WHERE table_id = %s
+            """, (table_id,))
+            columns = cursor.fetchall()
+            
+            # 生成表说明文档
+            doc_lines = []
+            doc_lines.append(f"## 表: {table_name}")
+            if table_description:
+                doc_lines.append(f"**表描述**: {table_description}")
+            doc_lines.append("")
+            
+            if columns:
+                doc_lines.append("### 字段列表:")
+                for col in columns:
+                    col_name = col['column_name']
+                    col_type = col['data_type']
+                    col_desc = col.get('column_description', '')
+                    is_primary = bool(col.get('is_primary_key', 0))
+                    is_foreign = bool(col.get('is_foreign_key', 0))
+                    foreign_table = col.get('foreign_table')
+                    foreign_column = col.get('foreign_column')
+                    is_nullable = bool(col.get('is_nullable', 1))
+                    
+                    col_info = f"- **{col_name}** ({col_type})"
+                    extra_info = []
+                    if is_primary:
+                        extra_info.append("主键")
+                    if is_foreign and foreign_table and foreign_column:
+                        extra_info.append(f"外键 → {foreign_table}.{foreign_column}")
+                    if not is_nullable:
+                        extra_info.append("非空")
+                    
+                    if extra_info:
+                        col_info += f" [{', '.join(extra_info)}]"
+                    
+                    if col_desc:
+                        col_info += f" - {col_desc}"
+                    
+                    doc_lines.append(col_info)
+            
+            table_documentation = "\n".join(doc_lines)
+            if table_documentation:
+                table_docs.append(table_documentation)
+        
+        # 关闭数据库连接
+        cursor.close()
+        conn.close()
+        
+        # 获取该数据源的Vanna实例
+        vn = ds_manager.get_vanna_instance(data_source_id)
+        
+        # 将所有生成的文档写入知识库
+        doc_count = 0
+        for doc in table_docs:
+            vn.train(documentation=doc)
+            doc_count += 1
+        
+        return jsonify({"type": "success", "message": f"成功为 {doc_count} 个表生成说明文档并更新知识库"})
     except Exception as e:
         return jsonify({"type": "error", "error": str(e)})
 
@@ -866,21 +1040,51 @@ def refresh_metadata(data_source_id):
                 db_cursor.execute(f"SHOW FULL COLUMNS FROM `{table_name}`")
                 columns = db_cursor.fetchall()
                 
+                # 获取外键信息
+                db_cursor.execute(f"""
+                    SELECT 
+                        COLUMN_NAME,
+                        REFERENCED_TABLE_NAME,
+                        REFERENCED_COLUMN_NAME
+                    FROM information_schema.KEY_COLUMN_USAGE
+                    WHERE TABLE_SCHEMA = %s 
+                    AND TABLE_NAME = %s 
+                    AND REFERENCED_TABLE_NAME IS NOT NULL
+                """, (data_source['mysql_database'], table_name))
+                foreign_keys = db_cursor.fetchall()
+                
+                # 构建外键映射字典
+                foreign_key_map = {}
+                for fk in foreign_keys:
+                    foreign_key_map[fk['COLUMN_NAME']] = {
+                        'table': fk['REFERENCED_TABLE_NAME'],
+                        'column': fk['REFERENCED_COLUMN_NAME']
+                    }
+                
                 # 插入列信息
                 for col in columns:
                     is_primary = 'PRI' in col.get('Key', '')
                     is_nullable = col.get('Null', 'YES') == 'YES'
+                    col_name = col['Field']
+                    
+                    # 检查是否为外键
+                    is_foreign = col_name in foreign_key_map
+                    foreign_table = foreign_key_map[col_name]['table'] if is_foreign else None
+                    foreign_column = foreign_key_map[col_name]['column'] if is_foreign else None
                     
                     cursor.execute("""
                         INSERT INTO metadata_columns 
-                        (table_id, column_name, data_type, column_description, is_primary_key, is_nullable, created_at, updated_at)
-                        VALUES (%s, %s, %s, %s, %s, %s, NOW(), NOW())
+                        (table_id, column_name, data_type, column_description, is_primary_key, is_foreign_key, foreign_table, foreign_column, is_nullable, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                     """, (
                         table_id,
-                        col['Field'],
+                        col_name,
                         col['Type'],
                         col.get('Comment', ''),
                         1 if is_primary else 0,
+                        1 if is_foreign else 0,
+                        foreign_table,
+                        foreign_column,
                         1 if is_nullable else 0
                     ))
             
@@ -936,6 +1140,22 @@ def refresh_metadata(data_source_id):
                 db_cursor.execute(f"PRAGMA table_info({table_name})")
                 columns = db_cursor.fetchall()
                 
+                # 获取外键信息
+                db_cursor.execute(f"PRAGMA foreign_key_list({table_name})")
+                foreign_keys = db_cursor.fetchall()
+                
+                # 构建外键映射字典
+                foreign_key_map = {}
+                for fk in foreign_keys:
+                    # fk: (id, seq, table, from, to, on_update, on_delete, match)
+                    from_col = fk[3]
+                    to_table = fk[2]
+                    to_col = fk[4]
+                    foreign_key_map[from_col] = {
+                        'table': to_table,
+                        'column': to_col
+                    }
+                
                 # 插入列信息
                 for col in columns:
                     # col: (cid, name, type, notnull, dflt_value, pk)
@@ -943,16 +1163,24 @@ def refresh_metadata(data_source_id):
                     is_primary = pk == 1
                     is_nullable = notnull == 0
                     
+                    # 检查是否为外键
+                    is_foreign = col_name in foreign_key_map
+                    foreign_table = foreign_key_map[col_name]['table'] if is_foreign else None
+                    foreign_column = foreign_key_map[col_name]['column'] if is_foreign else None
+                    
                     cursor.execute("""
                         INSERT INTO metadata_columns 
-                        (table_id, column_name, data_type, column_description, is_primary_key, is_nullable, created_at, updated_at)
-                        VALUES (%s, %s, %s, %s, %s, %s, NOW(), NOW())
+                        (table_id, column_name, data_type, column_description, is_primary_key, is_foreign_key, foreign_table, foreign_column, is_nullable, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                     """, (
                         table_id,
                         col_name,
                         col_type,
                         '',  # SQLite 没有注释字段
                         1 if is_primary else 0,
+                        1 if is_foreign else 0,
+                        foreign_table,
+                        foreign_column,
                         1 if is_nullable else 0
                     ))
             
@@ -973,6 +1201,210 @@ def refresh_metadata(data_source_id):
             "type": "success",
             "message": f"已更新 {len(tables)} 个表的元数据"
         })
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
+@app.route('/api/v0/data_sources/<int:data_source_id>/generate_metadata_descriptions', methods=['POST'])
+def generate_metadata_descriptions(data_source_id):
+    """AI生成元数据描述（表描述和字段描述）"""
+    try:
+        request_data = request.get_json() or {}
+        user_prompt = request_data.get('prompt', '')
+        
+        # 获取数据源信息
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor(dictionary=True)
+        
+        cursor.execute("SELECT * FROM data_sources WHERE id = %s", (data_source_id,))
+        data_source = cursor.fetchone()
+        
+        if not data_source:
+            cursor.close()
+            conn.close()
+            return jsonify({"type": "error", "error": "数据源不存在"})
+        
+        # 获取该数据源的所有表及其字段
+        cursor.execute("""
+            SELECT mt.id as table_id, mt.table_name, mt.table_description, mc.column_name, mc.data_type, mc.column_description, mc.is_primary_key, mc.is_foreign_key
+            FROM metadata_tables mt
+            LEFT JOIN metadata_columns mc ON mt.id = mc.table_id
+            WHERE mt.data_source_id = %s
+            ORDER BY mt.table_name, mc.column_name
+        """, (data_source_id,))
+        
+        rows = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        
+        if not rows:
+            return jsonify({"type": "error", "error": "该数据源没有元数据，请先刷新元数据"})
+        
+        # 按表分组
+        tables_info = {}
+        for row in rows:
+            table_name = row['table_name']
+            if table_name not in tables_info:
+                tables_info[table_name] = {
+                    'table_id': row['table_id'],
+                    'table_name': table_name,
+                    'table_description': row['table_description'] or '',
+                    'columns': []
+                }
+            if row['column_name']:
+                tables_info[table_name]['columns'].append({
+                    'column_name': row['column_name'],
+                    'data_type': row['data_type'],
+                    'column_description': row['column_description'] or '',
+                    'is_primary_key': bool(row['is_primary_key']),
+                    'is_foreign_key': bool(row['is_foreign_key'])
+                })
+        
+        # 构建提示词
+        tables_list = list(tables_info.values())
+        schema_description = "数据源包含以下表及其字段：\n\n"
+        for table in tables_list:
+            schema_description += f"表名: {table['table_name']}\n"
+            schema_description += f"现有描述: {table['table_description'] if table['table_description'] else '暂无'}\n"
+            schema_description += "字段:\n"
+            for col in table['columns']:
+                pk_marker = " [主键]" if col['is_primary_key'] else ""
+                fk_marker = " [外键]" if col['is_foreign_key'] else ""
+                schema_description += f"  - {col['column_name']} ({col['data_type']}){pk_marker}{fk_marker} - 现有描述: {col['column_description'] if col['column_description'] else '暂无'}\n"
+            schema_description += "\n"
+        
+        system_prompt = """你是一个数据库专家，负责为数据库表和字段生成准确、简洁的中文描述。
+
+请根据表名、字段名、数据类型等信息，生成表描述和字段描述。
+
+要求：
+1. 表描述应该说明表的用途和包含的主要数据
+2. 字段描述应该简洁明了，说明字段的含义
+3. 如果表或字段已有描述，可以基于已有信息优化或保留
+4. 描述应该专业、准确、简洁
+5. 只需要输出JSON格式的结果，不要输出其他内容
+
+输出格式：
+{
+    "tables": [
+        {
+            "table_name": "表名",
+            "table_description": "表描述",
+            "columns": [
+                {
+                    "column_name": "字段名",
+                    "column_description": "字段描述"
+                }
+            ]
+        }
+    ]
+}"""
+        
+        user_message = f"请为以下数据源生成表和字段描述：\n\n{schema_description}"
+        if user_prompt:
+            user_message += f"\n\n用户补充说明：{user_prompt}"
+        
+        # 调用LLM
+        from openai import OpenAI
+        
+        llm_api_key = config_parser.get('LLM_server_dev', 'api_key') if sys.platform.startswith('win32') else config_parser.get('LLM_server', 'api_key')
+        llm_model = config_parser.get('LLM_server_dev', 'model') if sys.platform.startswith('win32') else config_parser.get('LLM_server', 'model')
+        
+        client = OpenAI(
+            api_key=llm_api_key,
+            base_url="https://dashscope.aliyuncs.com/compatible-mode/v1"
+        )
+        
+        response = client.chat.completions.create(
+            model=llm_model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_message}
+            ],
+            temperature=0.3
+        )
+        
+        result_text = response.choices[0].message.content.strip()
+        
+        # 尝试解析JSON
+        import re
+        json_match = re.search(r'\{[\s\S]*\}', result_text)
+        if json_match:
+            result_json = json.loads(json_match.group())
+        else:
+            return jsonify({"type": "error", "error": "LLM返回格式错误，无法解析"})
+        
+        return jsonify({
+            "type": "generated_descriptions",
+            "data": {
+                "tables": result_json.get('tables', []),
+                "raw_response": result_text
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
+@app.route('/api/v0/data_sources/<int:data_source_id>/save_metadata_descriptions', methods=['POST'])
+def save_metadata_descriptions(data_source_id):
+    """保存AI生成的元数据描述"""
+    try:
+        request_data = request.get_json()
+        tables_descriptions = request_data.get('tables', [])
+        
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor(dictionary=True)
+        
+        # 获取数据源信息
+        cursor.execute("SELECT * FROM data_sources WHERE id = %s", (data_source_id,))
+        data_source = cursor.fetchone()
+        
+        if not data_source:
+            cursor.close()
+            conn.close()
+            return jsonify({"type": "error", "error": "数据源不存在"})
+        
+        updated_tables = 0
+        updated_columns = 0
+        
+        for table_info in tables_descriptions:
+            table_name = table_info.get('table_name')
+            table_description = table_info.get('table_description', '')
+            columns = table_info.get('columns', [])
+            
+            # 更新表描述
+            cursor.execute("""
+                UPDATE metadata_tables 
+                SET table_description = %s, updated_at = NOW()
+                WHERE data_source_id = %s AND table_name = %s
+            """, (table_description, data_source_id, table_name))
+            
+            if cursor.rowcount > 0:
+                updated_tables += 1
+            
+            # 更新字段描述
+            for col_info in columns:
+                column_name = col_info.get('column_name')
+                column_description = col_info.get('column_description', '')
+                
+                cursor.execute("""
+                    UPDATE metadata_columns mc
+                    JOIN metadata_tables mt ON mc.table_id = mt.id
+                    SET mc.column_description = %s, mc.updated_at = NOW()
+                    WHERE mt.data_source_id = %s AND mt.table_name = %s AND mc.column_name = %s
+                """, (column_description, data_source_id, table_name, column_name))
+                
+                if cursor.rowcount > 0:
+                    updated_columns += 1
+        
+        conn.commit()
+        cursor.close()
+        conn.close()
+        
+        return jsonify({
+            "type": "success",
+            "message": f"已更新 {updated_tables} 个表和 {updated_columns} 个字段的描述"
+        })
+        
     except Exception as e:
         return jsonify({"type": "error", "error": str(e)})
 
@@ -1028,6 +1460,7 @@ def generate_sql():
         return jsonify({"type": "error", "error": str(e)})
 
     id = cache.generate_id(question=question)
+    # sql = vn.generate_sql(question=question, allow_llm_to_see_data=True)
     sql = vn.generate_sql(question=question)
 
     import datetime
@@ -1108,7 +1541,7 @@ def get_training_data():
         return jsonify({
             "type": "df", 
             "id": "training_data",
-            "df": df.head(25).to_json(orient='records'),
+            "df": df.to_json(orient='records'),
             "data_source_id": data_source_id,
         })
     except Exception as e:

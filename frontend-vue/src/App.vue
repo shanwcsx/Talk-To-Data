@@ -54,15 +54,27 @@
           <div class="flex-1 overflow-y-auto p-4 space-y-4">
             <!-- 数据源选择器 -->
             <div class="mb-4">
-              <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 uppercase tracking-wider">
-                选择数据源
-              </h3>
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                  选择数据源
+                </h3>
+                <button
+                  @click="openSchemaDiagram"
+                  :disabled="!selectedDataSource"
+                  class="p-1.5 text-gray-500 hover:text-primary-600 dark:text-gray-400 dark:hover:text-primary-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                  title="模型图"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"></path>
+                  </svg>
+                </button>
+              </div>
               <select
                 v-model="selectedDataSourceId"
                 @change="handleDataSourceChange"
                 class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
               >
-                <option v-for="source in dataSources" :key="source.id" :value="source.id">
+                <option v-for="source in dataSources.filter(s => s.status === 'active')" :key="source.id" :value="source.id">
                   {{ source.name }} ({{ source.type === 'mysql' ? 'MySQL' : 'SQLite' }})
                 </option>
               </select>
@@ -536,6 +548,16 @@
                     >
                       更新元数据
                     </button>
+                    <button 
+                      class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-2"
+                      @click="showAIFillMetadata = true"
+                      :disabled="!selectedDataSource"
+                    >
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                      </svg>
+                      AI补填元数据
+                    </button>
                   </div>
                 </div>
                 <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
@@ -597,6 +619,7 @@
                             <th scope="col" class="px-4 py-3">描述</th>
                             <th scope="col" class="px-4 py-3">键</th>
                             <th scope="col" class="px-4 py-3">可空</th>
+                            <th scope="col" class="px-4 py-3">外键</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -606,9 +629,17 @@
                             <td class="px-4 py-3">{{ col.description }}</td>
                             <td class="px-4 py-3">{{ col.key || '-' }}</td>
                             <td class="px-4 py-3">{{ col.nullable ? '是' : '否' }}</td>
+                            <td class="px-4 py-3">
+                              <template v-if="col.is_foreign_key && col.foreign_table && col.foreign_column">
+                                {{ col.foreign_table }}.{{ col.foreign_column }}
+                              </template>
+                              <template v-else>
+                                -
+                              </template>
+                            </td>
                           </tr>
                           <tr v-if="!tableStructure?.columns || tableStructure.columns.length === 0">
-                            <td colspan="5" class="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                            <td colspan="6" class="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                               暂无字段信息
                             </td>
                           </tr>
@@ -663,70 +694,99 @@
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
           {{ selectedDataSource?.name }} 数据模型图
         </h3>
-        <button 
-          class="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
-          @click="showSchemaDiagram = false"
-        >
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-          </svg>
-        </button>
+        <div class="flex items-center gap-2">
+          <button
+            class="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+            @click="showSchemaDiagram = false"
+          >
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
       </div>
       
       <!-- 模型图容器 -->
       <div class="flex-1 overflow-auto p-4">
         <div class="relative w-full min-h-[600px] bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700">
+          <!-- 加载状态 -->
+          <div v-if="isLoadingSchemaDiagram" class="flex items-center justify-center h-full">
+            <div class="text-center">
+              <div class="animate-spin h-8 w-8 border-4 border-primary-500 border-t-transparent rounded-full mx-auto mb-4"></div>
+              <p class="text-gray-500 dark:text-gray-400">正在加载模型图...</p>
+            </div>
+          </div>
           <!-- 模型图将在这里绘制 -->
-          <div v-if="schemaData.tables.length === 0" class="flex items-center justify-center h-full">
-            <p class="text-gray-500 dark:text-gray-400">加载中...</p>
+          <div v-else-if="schemaData.tables.length === 0" class="flex items-center justify-center h-full">
+            <p class="text-gray-500 dark:text-gray-400">暂无模型图数据</p>
           </div>
           <div v-else class="relative" ref="schemaDiagramContainer">
-            <!-- 表节点 -->
-            <div 
-              v-for="(table, index) in schemaData.tables" 
-              :key="table.id"
-              class="absolute bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm p-3 min-w-[200px]"
-              :style="{
-                left: (index * 250) % 800 + 'px',
-                top: Math.floor(index / 3) * 200 + 'px'
-              }"
-              draggable="true"
-              @dragstart="onDragStart($event, table.id)"
-              @dragover.prevent
-              @drop="onDrop($event, table.id)"
-            >
-              <h4 class="font-semibold text-gray-900 dark:text-white mb-2">{{ table.name }}</h4>
-              <div class="space-y-1">
-                <div 
-                  v-for="column in table.columns" 
-                  :key="column.name"
-                  class="text-xs text-gray-700 dark:text-gray-300"
-                >
-                  <span :class="{
-                    'font-semibold text-blue-600 dark:text-blue-400': column.key === 'PRI'
-                  }">{{ column.name }}</span>
-                  <span class="text-gray-500 dark:text-gray-400 ml-2">{{ column.type }}</span>
-                </div>
-              </div>
-            </div>
-            
-            <!-- 关系线 -->
-            <svg class="absolute top-0 left-0 w-full h-full pointer-events-none" v-if="schemaData.relationships.length > 0">
+            <!-- 关系线 - 放在表的下方 -->
+            <svg class="absolute top-0 left-0 w-full h-full pointer-events-none z-5" v-if="schemaData.relationships && schemaData.relationships.length > 0">
+              <defs>
+                <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                  <polygon points="0 0, 10 3.5, 0 7" fill="#0070C0" />
+                </marker>
+              </defs>
               <path 
                 v-for="(rel, index) in schemaData.relationships" 
-                :key="index"
+                :key="rel.id || index"
                 :d="rel.path"
-                stroke="#9CA3AF"
-                stroke-width="1"
+                stroke="#0070C0"
+                stroke-width="1.5"
                 fill="none"
                 marker-end="url(#arrowhead)"
               />
-              <defs>
-                <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-                  <polygon points="0 0, 10 3.5, 0 7" fill="#9CA3AF" />
-                </marker>
-              </defs>
             </svg>
+            
+            <!-- 表节点 - ERWIN/PowerDesigner物理模型样式 -->
+            <div
+              v-for="(table, index) in schemaData.tables"
+              :key="table.id"
+              class="absolute bg-white dark:bg-gray-800 border-2 border-gray-400 dark:border-gray-500 rounded shadow-md overflow-hidden cursor-move"
+              :style="{
+                left: (table.position?.left ?? (index * 250 % 800)) + 'px',
+                top: (table.position?.top ?? Math.floor(index / 3) * 200) + 'px',
+                minWidth: '220px',
+                zIndex: 10
+              }"
+              @mousedown="onMouseDown($event, table.id)"
+            >
+              <!-- 表头 - ERWIN风格 -->
+              <div class="bg-gradient-to-r from-blue-600 to-blue-700 px-3 py-2 border-b border-blue-800">
+                <div class="flex items-center gap-2">
+                  <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                  </svg>
+                  <span class="font-bold text-white text-sm">{{ table.name }}</span>
+                </div>
+              </div>
+              <!-- 字段列表 - 简化版 -->
+              <div class="text-xs">
+                <template v-if="table.columns && table.columns.length > 0">
+                  <div
+                    v-for="(column, colIndex) in table.columns"
+                    :key="column.name || colIndex"
+                    class="px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 flex items-center gap-2"
+                    :class="{
+                      'bg-yellow-50 dark:bg-yellow-900/20': column.key === 'PRI',
+                      'bg-green-50 dark:bg-green-900/20': column.is_foreign_key
+                    }"
+                  >
+                    <span class="flex-1 text-gray-800 dark:text-gray-200" :class="{ 'font-bold text-blue-600 dark:text-blue-400': column.key === 'PRI' }">
+                      {{ column.name }}
+                    </span>
+                    <div class="flex gap-1">
+                      <span v-if="column.key === 'PRI'" class="text-orange-500 text-xs font-bold" title="主键">PK</span>
+                      <span v-if="column.is_foreign_key" class="text-green-600 text-xs font-bold" title="外键">FK</span>
+                    </div>
+                  </div>
+                </template>
+                <div v-else class="px-3 py-2 text-gray-500 dark:text-gray-400 text-center">
+                  暂无字段信息
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -738,6 +798,130 @@
           @click="showSchemaDiagram = false"
         >
           关闭
+        </button>
+      </div>
+    </div>
+  </div>
+  
+  <!-- AI补填元数据弹窗 -->
+  <div v-if="showAIFillMetadata" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-11/12 max-w-4xl max-h-[90vh] flex flex-col">
+      <!-- 弹窗标题 -->
+      <div class="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+          AI补填元数据
+        </h3>
+        <button
+          class="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+          @click="showAIFillMetadata = false"
+        >
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- 弹窗内容 -->
+      <div class="flex-1 overflow-auto p-6">
+        <!-- 提示词输入 -->
+        <div class="mb-6">
+          <label for="aiFillPrompt" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            补充提示词（可选）
+          </label>
+          <textarea
+            id="aiFillPrompt"
+            v-model="aiFillPrompt"
+            rows="3"
+            class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+            placeholder="例如：重点关注订单相关的表，使用更详细的描述风格..."
+            :disabled="aiFillGenerating"
+          ></textarea>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            提供补充说明可以帮助AI生成更符合需求的描述
+          </p>
+        </div>
+
+        <!-- 生成按钮和进度 -->
+        <div class="mb-6 flex justify-end">
+          <button
+            class="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            @click="handleGenerateMetadataDescriptions"
+            :disabled="aiFillGenerating || !selectedDataSource"
+          >
+            <svg v-if="aiFillGenerating" class="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            {{ aiFillGenerating ? '生成中...' : '开始生成' }}
+          </button>
+        </div>
+
+        <!-- 进度显示 -->
+        <div v-if="aiFillProgress" class="mb-6 p-4 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg">
+          <p class="text-blue-700 dark:text-blue-300">{{ aiFillProgress }}</p>
+        </div>
+
+        <!-- 错误显示 -->
+        <div v-if="aiFillError" class="mb-6 p-4 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-lg">
+          <p class="text-red-700 dark:text-red-300">{{ aiFillError }}</p>
+        </div>
+
+        <!-- 生成结果 -->
+        <div v-if="aiFillResults.length > 0" class="space-y-6">
+          <h4 class="text-lg font-semibold text-gray-900 dark:text-white">
+            生成结果（共 {{ aiFillResults.length }} 个表）
+          </h4>
+          <div class="text-sm text-gray-500 dark:text-gray-400 mb-4">
+            请浏览以下生成结果，确认无误后点击"保存"按钮
+          </div>
+
+          <div class="space-y-4 max-h-[400px] overflow-auto">
+            <div
+              v-for="table in aiFillResults"
+              :key="table.table_name"
+              class="border border-gray-200 dark:border-gray-700 rounded-lg p-4"
+            >
+              <h5 class="font-medium text-gray-900 dark:text-white mb-2">
+                {{ table.table_name }}
+              </h5>
+              <div class="ml-4">
+                <p class="text-sm text-gray-600 dark:text-gray-400 mb-2">
+                  <span class="font-medium">表描述：</span>
+                  {{ table.table_description || '(未生成)' }}
+                </p>
+                <div v-if="table.columns && table.columns.length > 0" class="ml-4 mt-2">
+                  <p class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">字段描述：</p>
+                  <ul class="space-y-1">
+                    <li
+                      v-for="col in table.columns"
+                      :key="col.column_name"
+                      class="text-sm text-gray-600 dark:text-gray-400"
+                    >
+                      <span class="font-medium">{{ col.column_name }}</span>：
+                      {{ col.column_description || '(未生成)' }}
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗底部 -->
+      <div class="p-4 border-t border-gray-200 dark:border-gray-700 flex justify-end gap-3">
+        <button
+          class="px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+          @click="showAIFillMetadata = false"
+        >
+          取消
+        </button>
+        <button
+          v-if="aiFillResults.length > 0"
+          class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+          @click="handleSaveMetadataDescriptions"
+        >
+          保存
         </button>
       </div>
     </div>
@@ -1027,9 +1211,19 @@ const tableStructure = ref(null)
 const rootExpanded = ref(true)
 // 模型图相关状态
 const showSchemaDiagram = ref(false)
+const isLoadingSchemaDiagram = ref(false)
 const schemaData = ref({ tables: [], relationships: [] })
 const schemaDiagramContainer = ref(null)
 const draggedElement = ref(null)
+const isDragging = ref(false)
+const dragOffset = ref({ x: 0, y: 0 })
+// AI补填元数据相关状态
+const showAIFillMetadata = ref(false)
+const aiFillPrompt = ref('')
+const aiFillGenerating = ref(false)
+const aiFillProgress = ref('')
+const aiFillResults = ref([])
+const aiFillError = ref('')
 // 示例问题相关状态
 const sampleQuestions = ref([])
 const showAddSampleQuestion = ref(false)
@@ -1368,7 +1562,7 @@ const handleRefreshMetadata = async () => {
     alert('请先选择一个数据源')
     return
   }
-  
+
   try {
     const response = await api.refreshMetadata(selectedDataSource.value.id)
     if (response.type === 'success') {
@@ -1384,6 +1578,73 @@ const handleRefreshMetadata = async () => {
   }
 }
 
+// 处理AI补填元数据 - 生成描述
+const handleGenerateMetadataDescriptions = async () => {
+  if (!selectedDataSource.value) {
+    aiFillError.value = '请先选择一个数据源'
+    return
+  }
+
+  aiFillGenerating.value = true
+  aiFillProgress.value = '正在获取元数据信息...'
+  aiFillError.value = ''
+  aiFillResults.value = []
+
+  try {
+    aiFillProgress.value = '正在调用AI生成描述...'
+    const response = await api.generateMetadataDescriptions(
+      selectedDataSource.value.id,
+      aiFillPrompt.value
+    )
+
+    if (response.type === 'generated_descriptions') {
+      aiFillResults.value = response.data.tables || []
+      aiFillProgress.value = '生成完成！'
+    } else {
+      aiFillError.value = response.error || '生成失败'
+      aiFillProgress.value = ''
+    }
+  } catch (error) {
+    console.error('Error generating metadata descriptions:', error)
+    aiFillError.value = error.message || '生成失败'
+    aiFillProgress.value = ''
+  } finally {
+    aiFillGenerating.value = false
+  }
+}
+
+// 处理AI补填元数据 - 保存描述
+const handleSaveMetadataDescriptions = async () => {
+  if (!selectedDataSource.value || aiFillResults.value.length === 0) {
+    alert('没有可保存的描述信息')
+    return
+  }
+
+  try {
+    const response = await api.saveMetadataDescriptions(
+      selectedDataSource.value.id,
+      aiFillResults.value
+    )
+
+    if (response.type === 'success') {
+      alert(response.message)
+      showAIFillMetadata.value = false
+      // 重置状态
+      aiFillPrompt.value = ''
+      aiFillResults.value = []
+      aiFillProgress.value = ''
+      aiFillError.value = ''
+      // 重新加载库表列表
+      await loadTables(selectedDataSource.value.id)
+    } else {
+      alert('保存失败：' + response.error)
+    }
+  } catch (error) {
+    console.error('Error saving metadata descriptions:', error)
+    alert('保存失败：' + error.message)
+  }
+}
+
 // 打开模型图弹窗
 const openSchemaDiagram = async () => {
   if (!selectedDataSource.value) {
@@ -1391,58 +1652,86 @@ const openSchemaDiagram = async () => {
     return
   }
   
+  // 首先立即显示模型图界面，不显示加载动画，让用户看到增量加载过程
+  showSchemaDiagram.value = true
+  isLoadingSchemaDiagram.value = false // 直接设置为 false，让模型图内容显示
+  
   try {
-    // 加载表结构和关系数据
-    console.log('开始加载模型图数据...')
+    // 生成模型图
     await loadSchemaData(selectedDataSource.value.id)
-    console.log('模型图数据加载完成:', schemaData.value)
-    showSchemaDiagram.value = true
   } catch (error) {
     console.error('加载模型图数据失败:', error)
     alert('加载模型图数据失败: ' + error.message)
   }
 }
 
+// 刷新模型图
+const refreshSchemaDiagram = async () => {
+  if (!selectedDataSource.value) {
+    alert('请先选择一个数据源')
+    return
+  }
+  
+  // 不显示加载动画，让用户看到增量加载过程
+  isLoadingSchemaDiagram.value = false
+  
+  try {
+    // 重新加载模型图数据
+    await loadSchemaData(selectedDataSource.value.id)
+  } catch (error) {
+    console.error('刷新模型图失败:', error)
+    alert('刷新模型图失败: ' + error.message)
+  }
+}
+
 // 加载模型图数据
 const loadSchemaData = async (dataSourceId) => {
   try {
-    console.log('开始获取数据源表列表，dataSourceId:', dataSourceId)
     const response = await api.getDataSourceTables(dataSourceId)
-    console.log('获取表列表响应:', response)
     
     if (response.type === 'tables') {
       const tablesData = response.data || []
-      console.log('表列表数据:', tablesData)
       
       // 提取表和字段信息
-      const tables = tablesData.map(table => ({
+      const tables = tablesData.map((table, index) => ({
         id: table.id,
         name: table.table_name,
-        columns: [] // 后续需要加载字段信息
+        columns: [], // 初始为空，后续增量加载
+        // 计算位置信息
+        position: {
+          left: (index * 250) % 800,
+          top: Math.floor(index / 3) * 200
+        }
       }))
-      console.log('处理后的表数据:', tables)
       
-      // 加载每个表的字段信息
+      // 先显示所有表（无字段），让用户看到进度
+      schemaData.value = { tables: tables, relationships: [] }
+      
+      // 增量加载每个表的字段信息，每加载完一个就更新显示
       for (const table of tables) {
-        console.log('开始获取表结构，tableId:', table.id)
         try {
           const structureResponse = await api.getTableStructure(table.id)
-          console.log('表结构响应:', structureResponse)
           if (structureResponse.type === 'table_structure') {
-            table.columns = structureResponse.columns || []
-            console.log('表', table.name, '的字段信息:', table.columns)
+            table.columns = structureResponse.data?.columns || []
+            
+            // 更新关系线
+            updateRelationships()
+            
+            // 每加载完一个表就更新显示，让用户看到进度
+            schemaData.value = { 
+              tables: [...schemaData.value.tables], 
+              relationships: [...schemaData.value.relationships] 
+            }
           }
         } catch (tableError) {
           console.error('获取表结构失败:', tableError)
         }
+        
+        // 使用 Vue 的 nextTick 确保 DOM 更新
+        await new Promise(resolve => setTimeout(resolve, 50))
       }
-      
-      // 提取主外键关系
-      const relationships = []
-      // 这里需要根据字段信息推断关系，实际项目中可能需要从数据库元数据中获取
-      
-      schemaData.value = { tables, relationships }
-      console.log('最终模型图数据:', schemaData.value)
+
+      // 不再保存模型图到数据库
     } else {
       console.error('获取表列表失败，响应类型:', response.type)
     }
@@ -1450,6 +1739,142 @@ const loadSchemaData = async (dataSourceId) => {
     console.error('加载模型图数据失败:', error)
     throw error
   }
+}
+
+// 更新关系线
+const updateRelationships = () => {
+  const relationships = []
+  schemaData.value.tables.forEach((table) => {
+    table.columns.forEach((column) => {
+      if (column.is_foreign_key && column.foreign_table) {
+        const targetTable = schemaData.value.tables.find(t => t.name === column.foreign_table)
+        if (targetTable) {
+          const sourceLeft = table.position.left
+          const sourceTop = table.position.top
+          const targetLeft = targetTable.position.left
+          const targetTop = targetTable.position.top
+          
+          const sourceX = sourceLeft + 220
+          const sourceY = sourceTop + 30
+          const targetX = targetLeft
+          const targetY = targetTop + 30
+          
+          const path = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`
+          
+          relationships.push({
+            id: `${table.id}_${targetTable.id}_${column.name}`,
+            source: table.id,
+            target: targetTable.id,
+            sourceColumn: column.name,
+            targetColumn: column.foreign_column,
+            path: path
+          })
+        }
+      }
+    })
+  })
+  schemaData.value.relationships = relationships
+}
+
+// 生成 drawio 格式的 XML - ERWIN/PowerDesigner 物理模型样式
+const generateDrawioXml = (schemaData) => {
+  let xml = '<?xml version="1.0" encoding="UTF-8"?>'
+  xml += '<mxfile host="app.diagrams.net">'
+  xml += '<diagram name="数据模型图" id="schema-diagram">'
+  xml += '<mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1200">'
+  xml += '<root>'
+  xml += '<mxCell id="0"/>'
+  xml += '<mxCell id="1" parent="0"/>'
+
+  // 添加表节点 - ERWIN/PowerDesigner 物理模型样式
+  schemaData.tables.forEach((table, index) => {
+    const cellId = index + 2
+    const left = table.position?.left || (index * 260 % 900)
+    const top = table.position?.top || Math.floor(index / 3) * 220
+
+    // 计算表高度：表头40 + 列数*24 + 额外空间
+    const tableHeight = 50 + table.columns.length * 22 + 10
+
+    // 表头样式 - ERWIN 风格蓝色表头
+    const headerStyle = 'swimlane;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=top;fontColor=#FFFFFF;fillColor=#2E75B6;strokeColor=#1F4E79;spacing=10;'
+    xml += `<mxCell id="${cellId}" value="${table.name}" style="${headerStyle}" vertex="1" parent="1">`
+    xml += `<mxGeometry x="${left}" y="${top}" width="240" height="${tableHeight}" as="geometry"/>`
+    xml += '</mxCell>'
+
+    // 列头行样式
+    const colHeaderStyle = 'html=1;whiteSpace=wrap;fontSize=10;fontStyle=1;align=center;verticalAlign=middle;fontColor=#000000;fillColor=#D6DCE5;strokeColor=#808080;spacingLeft=4;spacingRight=4;'
+    xml += `<mxCell id="${cellId}_colheader" value="<b>#</b>&#9;字段名&#9;&#9;&#9;&#9;&#9;&#9;&#9;类型&#9;&#9;PK&#9;FK&#9;NN" style="${colHeaderStyle}" vertex="1" parent="${cellId}">`
+    xml += `<mxGeometry y="26" width="240" height="24" as="geometry"/>`
+    xml += '</mxCell>'
+
+    // 添加列信息
+    table.columns.forEach((col, colIndex) => {
+      const colCellId = cellId * 100 + colIndex
+      const yPos = 50 + colIndex * 22
+
+      // 构建列值
+      let colValue = `<b>${colIndex + 1}</b>&#9;${col.name}&#9;&#9;&#9;&#9;&#9;&#9;&#9;${col.type}&#9;&#9;`
+
+      // PK 标记
+      colValue += col.key === 'PRI' ? '<b>✓</b>' : '-'
+      colValue += '&#9;'
+
+      // FK 标记
+      colValue += col.is_foreign_key ? '<b>✓</b>' : '-'
+      colValue += '&#9;'
+
+      // NN (Not Null) 标记
+      colValue += !col.nullable ? '<b>✓</b>' : '-'
+
+      // 根据列类型设置样式
+      let bgColor = '#FFFFFF'
+      let fontStyle = 'fontSize=10;align=left;verticalAlign=middle;fontColor=#000000;spacingLeft=4;spacingRight=4;'
+
+      if (col.key === 'PRI') {
+        // 主键列 - 黄色背景
+        bgColor = '#FFF2CC'
+        fontStyle = 'fontSize=10;fontStyle=1;align=left;verticalAlign=middle;fontColor=#000000;spacingLeft=4;spacingRight=4;'
+      } else if (col.is_foreign_key) {
+        // 外键列 - 浅绿色背景
+        bgColor = '#E2EFDA'
+        fontStyle = 'fontSize=10;align=left;verticalAlign=middle;fontColor=#000000;spacingLeft=4;spacingRight=4;'
+      }
+
+      const colStyle = `html=1;whiteSpace=wrap;${fontStyle}fillColor=${bgColor};strokeColor=#808080;`
+      xml += `<mxCell id="${colCellId}" value="${colValue}" style="${colStyle}" vertex="1" parent="${cellId}">`
+      xml += `<mxGeometry y="${yPos}" width="240" height="22" as="geometry"/>`
+      xml += '</mxCell>'
+    })
+  })
+
+  // 添加外键关系线
+  let edgeId = 10000
+  schemaData.tables.forEach((table, tableIndex) => {
+    table.columns.forEach((col) => {
+      if (col.is_foreign_key && col.foreign_table) {
+        // 找到被引用的表
+        const targetTable = schemaData.tables.find(t => t.name === col.foreign_table)
+        if (targetTable) {
+          const sourceCellId = tableIndex + 2
+          const targetCellId = schemaData.tables.indexOf(targetTable) + 2
+
+          // 添加关系线
+          const edgeStyle = 'html=1;strokeColor=#0070C0;strokeWidth=1;endArrow=ERoneToMany;endFill=1;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;'
+          xml += `<mxCell id="${edgeId}" style="${edgeStyle}" edge="1" parent="1" source="${sourceCellId}" target="${targetCellId}">`
+          xml += `<mxGeometry relative="1" as="geometry"/>`
+          xml += '</mxCell>'
+          edgeId++
+        }
+      }
+    })
+  })
+
+  xml += '</root>'
+  xml += '</mxGraphModel>'
+  xml += '</diagram>'
+  xml += '</mxfile>'
+
+  return xml
 }
 
 // 拖拽相关方法
@@ -1465,6 +1890,74 @@ const onDrop = (event, tableId) => {
     // 目前只是简单的拖拽效果
   }
   draggedElement.value = null
+}
+
+// 鼠标按下事件 - 开始拖拽
+const onMouseDown = (event, tableId) => {
+  isDragging.value = true
+  draggedElement.value = tableId
+  
+  // 计算鼠标相对于表元素的偏移
+  const tableElement = event.currentTarget
+  const rect = tableElement.getBoundingClientRect()
+  
+  dragOffset.value = {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top
+  }
+  
+  // 添加鼠标移动和释放事件监听
+  document.addEventListener('mousemove', onMouseMove)
+  document.addEventListener('mouseup', onMouseUp)
+  document.addEventListener('mouseleave', onMouseUp)
+  
+  event.preventDefault()
+}
+
+// 鼠标移动事件 - 拖动表
+const onMouseMove = (event) => {
+  if (!isDragging.value || !draggedElement.value) return
+  
+  // 检查鼠标按钮状态，确保只有左键按下时才继续拖拽
+  if (event.buttons !== 1) {
+    onMouseUp()
+    return
+  }
+  
+  const table = schemaData.value.tables.find(t => t.id === draggedElement.value)
+  if (!table) return
+  
+  const containerElement = schemaDiagramContainer.value
+  if (!containerElement) {
+    console.error('容器元素未找到')
+    return
+  }
+  
+  const containerRect = containerElement.getBoundingClientRect()
+  
+  // 计算新位置
+  let newLeft = event.clientX - containerRect.left - dragOffset.value.x
+  let newTop = event.clientY - containerRect.top - dragOffset.value.y
+  
+  // 直接更新表的位置，暂时移除边界检查
+  table.position = {
+    left: newLeft,
+    top: newTop
+  }
+}
+
+// 鼠标释放事件 - 结束拖拽
+const onMouseUp = () => {
+  // 立即重置拖拽状态
+  isDragging.value = false
+  draggedElement.value = null
+  
+  // 立即移除事件监听
+  document.removeEventListener('mousemove', onMouseMove)
+  document.removeEventListener('mouseup', onMouseUp)
+  document.removeEventListener('mouseleave', onMouseUp)
+  
+  // 不再保存位置到数据库
 }
 
 // 加载库表结构

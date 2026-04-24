@@ -105,8 +105,14 @@ export const api = {
     return response.data
   },
 
-  async deleteDataSource(id) {
-    const response = await apiClient.delete(`/data_sources/${id}`)
+  // 批量创建相关API
+  async getMySQLDatabases(params) {
+    const response = await apiClient.post('/mysql/databases', params)
+    return response.data
+  },
+  
+  async getSQLiteFiles(dir) {
+    const response = await apiClient.post('/sqlite/files', { directory: dir })
     return response.data
   },
 
@@ -133,6 +139,12 @@ export const api = {
   // 从元数据更新知识库
   async updateKnowledgeFromMetadata(dataSourceId) {
     const response = await apiClient.post(`/data_sources/${dataSourceId}/update_knowledge`)
+    return response.data
+  },
+
+  // 从元数据生成文档并更新知识库
+  async updateDocumentationFromMetadata(dataSourceId) {
+    const response = await apiClient.post(`/data_sources/${dataSourceId}/update_documentation`)
     return response.data
   },
 
@@ -163,6 +175,30 @@ export const api = {
   // 切换数据源
   async setDataSource(id) {
     const response = await apiClient.post(`/set_data_source/${id}`)
+    return response.data
+  },
+
+  // 保存模型图
+  async saveModelDiagram(dataSourceId, modelDiagram) {
+    const response = await apiClient.put(`/data_sources/${dataSourceId}/model_diagram`, {
+      model_diagram: modelDiagram
+    })
+    return response.data
+  },
+
+  // AI生成元数据描述
+  async generateMetadataDescriptions(dataSourceId, prompt) {
+    const response = await apiClient.post(`/data_sources/${dataSourceId}/generate_metadata_descriptions`, {
+      prompt: prompt
+    })
+    return response.data
+  },
+
+  // 保存AI生成的元数据描述
+  async saveMetadataDescriptions(dataSourceId, tables) {
+    const response = await apiClient.post(`/data_sources/${dataSourceId}/save_metadata_descriptions`, {
+      tables: tables
+    })
     return response.data
   }
 }

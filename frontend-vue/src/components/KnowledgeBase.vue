@@ -5,6 +5,16 @@
       <h3 class="text-lg font-semibold text-gray-800 dark:text-gray-200">知识库管理</h3>
       <div class="flex items-center gap-2">
         <button
+          @click="updateDocumentationFromMetadata"
+          :disabled="!selectedDataSource || isLoading"
+          class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-sm rounded-lg transition-colors flex items-center gap-2 disabled:bg-gray-300"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+          </svg>
+          更新Document
+        </button>
+        <button
           @click="updateKnowledgeFromMetadata"
           :disabled="!selectedDataSource || isLoading"
           class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg transition-colors flex items-center gap-2 disabled:bg-gray-300"
@@ -12,7 +22,7 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
           </svg>
-          从元数据更新知识
+          更新DDL
         </button>
         <button
           @click="showAddModal = true"
@@ -112,11 +122,44 @@
             </div>
           </div>
           <div v-else>
+            <!-- 类型筛选器 -->
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2">
+                <span class="text-sm text-gray-600 dark:text-gray-400">筛选:</span>
+                <div class="flex gap-1">
+                  <button
+                    v-for="typeOption in typeOptions"
+                    :key="typeOption.value"
+                    @click="selectedTypeFilter = typeOption.value"
+                    class="px-2 py-1 text-xs rounded-md transition-colors"
+                    :class="selectedTypeFilter === typeOption.value 
+                      ? 'bg-blue-600 text-white' 
+                      : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600'"
+                  >
+                    {{ typeOption.label }}
+                  </button>
+                </div>
+              </div>
+              <!-- 知识数量统计 -->
+              <div class="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                <span class="flex items-center gap-1">
+                  <span class="px-1.5 py-0.5 bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded">问题-SQL</span>
+                  <span class="font-medium">{{ trainingData.filter(t => t.training_data_type === 'sql').length }}</span>
+                </span>
+                <span class="flex items-center gap-1">
+                  <span class="px-1.5 py-0.5 bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 rounded">DDL</span>
+                  <span class="font-medium">{{ trainingData.filter(t => t.training_data_type === 'ddl').length }}</span>
+                </span>
+                <span class="flex items-center gap-1">
+                  <span class="px-1.5 py-0.5 bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200 rounded">文档</span>
+                  <span class="font-medium">{{ trainingData.filter(t => t.training_data_type === 'documentation').length }}</span>
+                </span>
+              </div>
+            </div>
             <!-- 训练数据列表 -->
             <div class="space-y-2">
+              <template v-for="item in filteredTrainingData" :key="item.id">
               <div
-                v-for="item in trainingData"
-                :key="item.id"
                 class="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700"
               >
                 <div class="flex items-start justify-between gap-2">
@@ -151,7 +194,8 @@
                   </button>
                 </div>
               </div>
-              <div v-if="trainingData.length === 0" class="text-center py-8 text-gray-500 text-sm">
+              </template>
+              <div v-if="filteredTrainingData.length === 0" class="text-center py-8 text-gray-500 text-sm">
                 暂无训练数据
               </div>
             </div>
@@ -280,6 +324,22 @@ const dataSources = ref([])
 const selectedDataSource = ref(null)
 const expandedDataSourceId = ref(null)
 const rootExpanded = ref(true)
+
+// 知识类型筛选相关
+const selectedTypeFilter = ref('all')
+const typeOptions = [
+  { value: 'all', label: '全部' },
+  { value: 'sql', label: '问题-SQL' },
+  { value: 'ddl', label: 'DDL' },
+  { value: 'documentation', label: '文档' }
+]
+
+const filteredTrainingData = computed(() => {
+  if (selectedTypeFilter.value === 'all') {
+    return trainingData.value
+  }
+  return trainingData.value.filter(item => item.training_data_type === selectedTypeFilter.value)
+})
 
 const canSubmit = computed(() => {
   const { type, question, sql, ddl, documentation } = newData.value
@@ -435,9 +495,37 @@ async function updateKnowledgeFromMetadata() {
   }
 }
 
+async function updateDocumentationFromMetadata() {
+  if (!selectedDataSource.value) {
+    alert('请先选择一个数据源')
+    return
+  }
+  
+  if (!confirm('确定要从元数据生成文档并更新知识库吗？这将把所有表的说明文档添加到知识库中。')) {
+    return
+  }
+  
+  try {
+    isLoading.value = true
+    const response = await api.updateDocumentationFromMetadata(selectedDataSource.value.id)
+    if (response.type === 'success') {
+      alert(response.message)
+      // 重新加载训练数据
+      await loadTrainingData()
+    } else {
+      alert('更新失败: ' + response.error)
+    }
+  } catch (err) {
+    console.error('从元数据生成文档失败:', err)
+    alert('更新失败: ' + err.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
 function getTypeClass(type) {
   const classes = {
-    'question_sql': 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
+    'sql': 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
     'ddl': 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
     'documentation': 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200'
   }
