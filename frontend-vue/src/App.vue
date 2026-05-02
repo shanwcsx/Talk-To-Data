@@ -984,7 +984,6 @@
               rows="4"
               class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono"
               placeholder="请输入SQL语句"
-              required
             ></textarea>
           </div>
           
@@ -1095,7 +1094,6 @@
               rows="4"
               class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono"
               placeholder="请输入SQL语句"
-              required
             ></textarea>
           </div>
           
@@ -1548,8 +1546,8 @@ const handleSaveSampleQuestion = async () => {
   }
   
   // 验证表单
-  if (!newSampleQuestion.value.question || !newSampleQuestion.value.question_sql) {
-    alert('请填写问题和SQL语句')
+  if (!newSampleQuestion.value.question) {
+    alert('请填写问题')
     return
   }
   
@@ -1558,7 +1556,7 @@ const handleSaveSampleQuestion = async () => {
     const questionData = {
       data_source_id: selectedDataSource.value.id,
       question: newSampleQuestion.value.question,
-      question_sql: newSampleQuestion.value.question_sql,
+      question_sql: newSampleQuestion.value.question_sql || '',
       table_list: JSON.stringify(newSampleQuestion.value.selectedTables),
       is_active: newSampleQuestion.value.is_active
     }
@@ -1617,15 +1615,15 @@ const loadAvailableTables = async () => {
 
 // 处理保存编辑后的示例问题
 const handleSaveEditedSampleQuestion = async () => {
-  if (!editingSampleQuestion.value.question || !editingSampleQuestion.value.question_sql) {
-    alert('请填写问题和SQL语句')
+  if (!editingSampleQuestion.value.question) {
+    alert('请填写问题')
     return
   }
   
   try {
     const questionData = {
       question: editingSampleQuestion.value.question,
-      question_sql: editingSampleQuestion.value.question_sql,
+      question_sql: editingSampleQuestion.value.question_sql || '',
       table_list: JSON.stringify(editingSampleQuestion.value.selectedTables),
       is_active: editingSampleQuestion.value.is_active
     }
