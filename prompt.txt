@@ -13,3 +13,8 @@ mysql_config = {
     "password": "Shawn#6ge1",
     "database": "talktodata"
 }
+
+这个mysql连接参数是写在python代码中，
+需要调整为从配置文件读取。
+配置文件命名为talktodata.conf， 放在项目目录下。
+文件格式可参考业界常见的配置文件格式。

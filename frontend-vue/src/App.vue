@@ -416,8 +416,18 @@
                             </span>
                           </td>
                           <td class="px-6 py-4">
-                            <button class="text-blue-600 dark:text-blue-400 hover:underline mr-4">编辑</button>
-                            <button class="text-red-600 dark:text-red-400 hover:underline">删除</button>
+                            <button 
+                              class="text-blue-600 dark:text-blue-400 hover:underline mr-4"
+                              @click="handleEditSampleQuestion(question)"
+                            >
+                              编辑
+                            </button>
+                            <button 
+                              class="text-red-600 dark:text-red-400 hover:underline"
+                              @click="handleDeleteSampleQuestion(question)"
+                            >
+                              删除
+                            </button>
                           </td>
                         </tr>
                         <tr v-if="sampleQuestions.length === 0">
@@ -1038,6 +1048,117 @@
     </div>
   </div>
   
+  <!-- 编辑示例问题弹窗 -->
+  <div v-if="showEditSampleQuestion" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-11/12 max-w-3xl max-h-[90vh] flex flex-col">
+      <!-- 弹窗标题 -->
+      <div class="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+          编辑示例问题
+        </h3>
+        <button 
+          class="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+          @click="showEditSampleQuestion = false"
+        >
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      
+      <!-- 表单容器 -->
+      <div class="flex-1 overflow-auto p-6">
+        <form @submit.prevent="handleSaveEditedSampleQuestion" class="space-y-6">
+          <!-- 问题输入 -->
+          <div>
+            <label for="edit_question" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              问题
+            </label>
+            <textarea
+              id="edit_question"
+              v-model="editingSampleQuestion.question"
+              rows="3"
+              class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+              placeholder="请输入示例问题"
+              required
+            ></textarea>
+          </div>
+          
+          <!-- SQL输入 -->
+          <div>
+            <label for="edit_question_sql" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              SQL语句
+            </label>
+            <textarea
+              id="edit_question_sql"
+              v-model="editingSampleQuestion.question_sql"
+              rows="4"
+              class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono"
+              placeholder="请输入SQL语句"
+              required
+            ></textarea>
+          </div>
+          
+          <!-- 涉及的表 -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              涉及的表
+            </label>
+            <div class="grid grid-cols-2 gap-3">
+              <div 
+                v-for="table in availableTables" 
+                :key="table.id"
+                class="flex items-center"
+              >
+                <input
+                  type="checkbox"
+                  :id="'edit_table_' + table.id"
+                  :value="table.table_name"
+                  v-model="editingSampleQuestion.selectedTables"
+                  class="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                />
+                <label :for="'edit_table_' + table.id" class="ml-2 text-sm text-gray-700 dark:text-gray-300">
+                  {{ table.table_name }}
+                </label>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 状态选择 -->
+          <div>
+            <label for="edit_is_active" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              状态
+            </label>
+            <select
+              id="edit_is_active"
+              v-model="editingSampleQuestion.is_active"
+              class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+            >
+              <option :value="true">激活</option>
+              <option :value="false">未激活</option>
+            </select>
+          </div>
+        </form>
+      </div>
+      
+      <!-- 弹窗底部 -->
+      <div class="p-4 border-t border-gray-200 dark:border-gray-700 flex justify-end gap-3">
+        <button 
+          class="px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+          @click="showEditSampleQuestion = false"
+        >
+          取消
+        </button>
+        <button 
+          class="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+          @click="handleSaveEditedSampleQuestion"
+        >
+          保存
+        </button>
+      </div>
+    </div>
+  </div>
+  
   <!-- AI生成示例问题弹窗 -->
   <div v-if="showAIGenerateSampleQuestions" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
     <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-11/12 max-w-4xl max-h-[90vh] flex flex-col">
@@ -1234,6 +1355,15 @@ const newSampleQuestion = ref({
   is_active: true
 })
 const availableTables = ref([])
+// 编辑示例问题相关状态
+const showEditSampleQuestion = ref(false)
+const editingSampleQuestion = ref({
+  id: null,
+  question: '',
+  question_sql: '',
+  selectedTables: [],
+  is_active: true
+})
 // AI生成示例问题相关状态
 const showAIGenerateSampleQuestions = ref(false)
 const aiGenerateSettings = ref({
@@ -1449,6 +1579,88 @@ const handleSaveSampleQuestion = async () => {
   } catch (error) {
     console.error('保存示例问题失败:', error)
     alert('保存失败: ' + error.message)
+  }
+}
+
+// 处理编辑示例问题按钮点击事件
+const handleEditSampleQuestion = (question) => {
+  // 加载可用的表列表
+  loadAvailableTables()
+  
+  // 填充编辑表单数据
+  editingSampleQuestion.value = {
+    id: question.id,
+    question: question.question,
+    question_sql: question.question_sql || '',
+    selectedTables: question.table_list ? JSON.parse(question.table_list) : [],
+    is_active: question.is_active
+  }
+  
+  // 显示编辑弹窗
+  showEditSampleQuestion.value = true
+}
+
+// 加载可用的表列表
+const loadAvailableTables = async () => {
+  if (!selectedDataSource.value) return
+  
+  try {
+    const response = await api.getDataSourceTables(selectedDataSource.value.id)
+    if (response.type === 'tables') {
+      availableTables.value = response.data || []
+    }
+  } catch (error) {
+    console.error('加载表列表失败:', error)
+    availableTables.value = []
+  }
+}
+
+// 处理保存编辑后的示例问题
+const handleSaveEditedSampleQuestion = async () => {
+  if (!editingSampleQuestion.value.question || !editingSampleQuestion.value.question_sql) {
+    alert('请填写问题和SQL语句')
+    return
+  }
+  
+  try {
+    const questionData = {
+      question: editingSampleQuestion.value.question,
+      question_sql: editingSampleQuestion.value.question_sql,
+      table_list: JSON.stringify(editingSampleQuestion.value.selectedTables),
+      is_active: editingSampleQuestion.value.is_active
+    }
+    
+    const response = await api.updateSampleQuestion(editingSampleQuestion.value.id, questionData)
+    if (response.type === 'success') {
+      alert('示例问题更新成功')
+      showEditSampleQuestion.value = false
+      await loadSampleQuestions(selectedDataSource.value.id)
+    } else {
+      alert('更新失败: ' + (response.error || '未知错误'))
+    }
+  } catch (error) {
+    console.error('更新示例问题失败:', error)
+    alert('更新失败: ' + error.message)
+  }
+}
+
+// 处理删除示例问题
+const handleDeleteSampleQuestion = async (question) => {
+  if (!confirm(`确定要删除示例问题"${question.question}"吗？`)) {
+    return
+  }
+  
+  try {
+    const response = await api.deleteSampleQuestion(question.id)
+    if (response.type === 'success') {
+      alert('示例问题删除成功')
+      await loadSampleQuestions(selectedDataSource.value.id)
+    } else {
+      alert('删除失败: ' + (response.error || '未知错误'))
+    }
+  } catch (error) {
+    console.error('删除示例问题失败:', error)
+    alert('删除失败: ' + error.message)
   }
 }
 

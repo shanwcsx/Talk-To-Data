@@ -160,6 +160,18 @@ export const api = {
     return response.data
   },
 
+  // 更新示例问题
+  async updateSampleQuestion(questionId, questionData) {
+    const response = await apiClient.put(`/sample_questions/${questionId}`, questionData)
+    return response.data
+  },
+
+  // 删除示例问题
+  async deleteSampleQuestion(questionId) {
+    const response = await apiClient.delete(`/sample_questions/${questionId}`)
+    return response.data
+  },
+
   // AI生成示例问题
   async generateSampleQuestions(data) {
     const response = await apiClient.post('/generate_sample_questions', data)

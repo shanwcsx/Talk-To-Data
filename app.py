@@ -180,10 +180,10 @@ if sys.platform.startswith("linux"):
         "language": "Chinese"
     }
 else:
-    chromadb_path=r'C:\Tiigee\git_repositories\TalkToData\Talk-To-Data\data\chroma_db' 
-    sqlite_path=r'C:\Tiigee\git_repositories\TalkToData\Talk-To-Data\data\Chinook.sqlite'
-    # chromadb_path=r'D:\shawn\Computer\git\Talk-To-Data\data\chroma_db' 
-    # sqlite_path=r'D:\shawn\Computer\git\Talk-To-Data\data\Chinook.sqlite'
+    # chromadb_path=r'C:\Tiigee\git_repositories\TalkToData\Talk-To-Data\data\chroma_db' 
+    # sqlite_path=r'C:\Tiigee\git_repositories\TalkToData\Talk-To-Data\data\Chinook.sqlite'
+    chromadb_path=r'D:\shawn\Computer\git\Talk-To-Data\data\chroma_db' 
+    sqlite_path=r'D:\shawn\Computer\git\Talk-To-Data\data\Chinook.sqlite'
     # 数据源管理 - 使用ECS MySQL数据库
     mysql_config = {
         "host": config_parser.get('mysql_dev', 'host'),
@@ -891,6 +891,53 @@ def add_sample_question():
         conn.close()
         
         return jsonify({"type": "success", "message": "示例问题添加成功"})
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
+@app.route('/api/v0/sample_questions/<int:question_id>', methods=['PUT'])
+def update_sample_question(question_id):
+    """更新示例问题"""
+    try:
+        data = request.get_json()
+        question = data.get('question')
+        question_sql = data.get('question_sql', '')
+        table_list = data.get('table_list')
+        is_active = data.get('is_active', True)
+        
+        if not question:
+            return jsonify({"type": "error", "error": "问题内容不能为空"})
+        
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            UPDATE sample_questions 
+            SET question = %s, question_sql = %s, table_list = %s, is_active = %s, updated_at = NOW()
+            WHERE id = %s
+        """, (question, question_sql, table_list, is_active, question_id))
+        
+        conn.commit()
+        cursor.close()
+        conn.close()
+        
+        return jsonify({"type": "success", "message": "示例问题更新成功"})
+    except Exception as e:
+        return jsonify({"type": "error", "error": str(e)})
+
+@app.route('/api/v0/sample_questions/<int:question_id>', methods=['DELETE'])
+def delete_sample_question(question_id):
+    """删除示例问题"""
+    try:
+        conn = mysql.connector.connect(**mysql_config)
+        cursor = conn.cursor()
+        
+        cursor.execute("DELETE FROM sample_questions WHERE id = %s", (question_id,))
+        
+        conn.commit()
+        cursor.close()
+        conn.close()
+        
+        return jsonify({"type": "success", "message": "示例问题删除成功"})
     except Exception as e:
         return jsonify({"type": "error", "error": str(e)})
 
